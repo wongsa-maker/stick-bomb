@@ -37,7 +37,7 @@ export function start(config, first, onChange, emu) {
     login: () => signInWithPopup(auth, google),
     logout: () => signOut(auth),
     retry: () => refresh(auth.currentUser),
-    async save(name, color) { await updateDoc(mine(), {name, color}); player = {...player, name, color}; onChange(player); },
+    async save(o) { await updateDoc(mine(), o); player = {...player, ...o}; onChange(player); },
     async result(kind) { if (!player) return; await updateDoc(mine(), {[kind]: increment(1)}); player = {...player, [kind]: player[kind] + 1}; onChange(player); },
     async remove() {
       const user = auth.currentUser;
