@@ -38,6 +38,10 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
 #rot svg{width:92px}
 #panel{position:fixed;inset:0;display:flex;touch-action:pan-y;padding:calc(16px + env(safe-area-inset-top)) 16px 16px;overflow:auto}
 #card{margin:auto;background:#fff;border:4px solid #1c1a22;border-radius:22px;box-shadow:0 8px 0 #1c1a22;padding:20px;width:100%;max-width:380px;display:grid;gap:12px;text-align:center}
+#who{display:flex;gap:8px;align-items:flex-end}#who label{flex:1;min-width:0}#acc{min-height:50px;padding:2px 10px;font-size:15px;line-height:1.1}
+#prof,#pout,#pin{display:grid;gap:10px}.sm{font-size:14px;color:#5a5563}#perr:empty{display:none}#perr{color:#c2321a}
+#cols{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}#cols button{width:44px;min-height:44px;padding:0;box-shadow:none}#cols [aria-pressed=true]{outline:4px solid #1c1a22;outline-offset:2px;background:var(--c)}#cols button{background:var(--c)}
+#stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}#stats div{border:3px solid #1c1a22;border-radius:14px;padding:4px}#stats b{display:block;font-size:22px;font-weight:700;line-height:1.2}
 #home,#make,#hl,#hr,#bots{display:grid;gap:10px;align-content:start}
 #list{border:3px solid #1c1a22;border-radius:14px;min-height:112px;max-height:240px;overflow:auto;touch-action:pan-y;align-content:start;background:#eaf5f6}
 #list div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;align-items:center;padding:6px 8px;border-bottom:2px solid #1c1a22;background:#fff;text-align:left}
@@ -71,12 +75,21 @@ body.menu #snd{top:calc(8px + env(safe-area-inset-top))}
   <div id="home">
     <h1>สติ๊กแมนปาระเบิด</h1>
     <div id="hl">
-      <label>ชื่อเล่นของคุณ<input id="name" maxlength="12" autocomplete="off" placeholder="ผู้เล่น"></label>
+      <div id="who"><label>ชื่อเล่นของคุณ<input id="name" maxlength="12" autocomplete="off" placeholder="ผู้เล่น"></label><button id="acc" hidden></button></div>
       <button id="create" class="go">สร้างห้อง</button>
       <div class="row"><input id="join" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="รหัสห้อง" aria-label="รหัสห้อง"><button id="bjoin">เข้าห้อง</button></div>
       <div id="bots"><p>ซ้อมกับบอท</p><div class="row"><button data-b="1">ง่าย</button><button data-b="2">กลาง</button><button data-b="3">ยาก</button></div></div>
     </div>
     <div id="hr"><p><b>ห้องที่รอเพื่อน</b></p><div id="list" role="list"></div></div>
+  </div>
+  <div id="prof" hidden>
+    <h1 id="pt">บัญชีผู้เล่น</h1>
+    <div id="pout"><p>เข้าสู่ระบบแล้วจะได้ ID ของตัวเอง ใช้ได้ทุกเครื่อง เกมจะจำชื่อ สีผ้าคาดหัว และสถิติให้</p>
+      <button id="gin" class="go">เข้าด้วย Google</button><p class="sm">เกมเก็บแค่ ID ชื่อเล่น สี และสถิติ ไม่บันทึกอีเมลลงในข้อมูลผู้เล่น</p></div>
+    <div id="pin"><div id="stats"></div><p>สีผ้าคาดหัว</p><div id="cols"></div>
+      <div class="row"><button id="gout">ออกจากระบบ</button><button id="gdel">ลบบัญชี</button></div></div>
+    <p id="perr" role="status"></p>
+    <button id="pback">กลับ</button>
   </div>
   <div id="make" hidden>
     <h1>สร้างห้อง</h1>
@@ -182,22 +195,44 @@ function resub(c){const w=wants(),old=c.subs||[];const off=old.filter(t=>!w.incl
 const resubAll=()=>clients.forEach(c=>c.connected&&resub(c));
 function connect(){clients=BROKERS.map(u=>{const c=mqtt.connect(u,{clientId:'sb_'+rid(12),reconnectPeriod:2500,connectTimeout:9000,keepalive:20,clean:true,resubscribe:false});
     c.on('connect',()=>{c.subs=[];resub(c)});c.on('error',()=>{});c.on('message',(t,b)=>t===LOBBY?hear(b):R&&!R.bot&&t===topic()&&recv(b));return c})}
+/* ---------- บัญชีผู้เล่น (ปิดไว้จนกว่าจะใส่ค่า Firebase) ---------- */
+const FB=window.TEST_FB||null/*FIREBASE*/;
+const COLS=['#ff5a36','#2f6bff','#2fae5a','#ffc21f','#a04be0','#ff6fa8','#17b5b5','#f28a1c'],okId=v=>typeof v==='string'&&/^[A-HJ-NP-Z2-9]{5}$/.test(v),okC=v=>Number.isInteger(v)&&v>=0&&v<8;
+let me=null,api=null,showProf=false,counted='';
+const colorAt=k=>{const c=q=>!R||!V?q:(q===R.side?(me?me.color:null):okC(R.pc)?R.pc:null)??q,a=c(0),b=c(1);return k?(a===b?(b+1)%8:b):a};
+const COL={get 0(){return COLS[colorAt(0)]},get 1(){return COLS[colorAt(1)]}};
+const card=()=>me?{pid:me.id,c:me.color}:{};
+const learn=m=>{R.pid=okId(m.pid)?m.pid:null;R.pc=okC(m.c)?m.c:null};
+const why=c=>/popup-closed|cancelled/.test(c)?'':/popup-blocked/.test(c)?'เบราว์เซอร์ปิดหน้าต่างล็อกอินไว้ กดอนุญาตป๊อปอัปแล้วลองใหม่':/unauthorized-domain/.test(c)?'ยังไม่ได้เพิ่มโดเมนของเกมใน Firebase':/network|unavailable/.test(c)?'เน็ตมีปัญหา ลองใหม่อีกครั้ง':'เข้าสู่ระบบไม่สำเร็จ ลองเปิดเกมใน Chrome หรือ Safari ('+c+')';
+const perr=e=>$('perr').textContent=e?why(String(e.code||e)):'';
+async function boot(){if(!FB||!location.protocol.startsWith('http'))return;try{const m=await import('./account.js');
+  api=m.start(FB,()=>({name:cleanName($('name').value),color:0}),(p,err)=>{me=p;if(p){$('name').value=p.name;if(R&&!R.peer)R.name=p.name}perr(err);drawAcc();drawPanel()},window.TEST_EMU);$('acc').hidden=false;drawAcc();if(window.T)T.api=api}catch{}}
+function drawAcc(){const a=$('acc');a.textContent=me?'#'+me.id:'เข้าสู่ระบบ';a.setAttribute('aria-label',me?'บัญชีผู้เล่น '+me.id:'เข้าสู่ระบบ');$('pout').hidden=!!me;$('pin').hidden=!me;$('pt').textContent=me?'ID ของคุณ #'+me.id:'บัญชีผู้เล่น';if(!me)return;
+  $('stats').innerHTML=`<div>กับเพื่อน<b>ชนะ ${+me.win} แพ้ ${+me.loss}</b></div><div>กับบอท<b>ชนะ ${+me.botWin} แพ้ ${+me.botLoss}</b></div>`;
+  document.querySelectorAll('#cols button').forEach((b,i)=>b.setAttribute('aria-pressed',i===me.color))}
+const saveMe=(n,c)=>api.save(n,c).then(()=>perr(),perr);
+COLS.forEach((c,i)=>{const b=document.createElement('button');b.style.setProperty('--c',c);b.setAttribute('aria-label','สีที่ '+(i+1));b.onclick=()=>me&&saveMe(me.name,i);$('cols').append(b)});
+$('acc').onclick=()=>{showProf=true;perr();drawPanel()};$('pback').onclick=()=>{showProf=false;drawPanel()};
+$('gin').onclick=()=>{perr();api.login().catch(perr)};$('gout').onclick=()=>api.logout().catch(perr);
+{const b=$('gdel');let t=0;b.onclick=()=>{clearTimeout(t);if(b.textContent==='ลบบัญชี'){b.textContent='ลบถาวร?';t=setTimeout(()=>b.textContent='ลบบัญชี',3000)}else{b.textContent='ลบบัญชี';api.remove().catch(perr)}}}
+$('name').addEventListener('change',()=>{const n=cleanName($('name').value);if(me&&n!==me.name)saveMe(n,me.color)});
+function tally(){const k=R.code+R.id+V.n;if(!me||counted===k||V.over===2)return;counted=k;const w=V.over===R.side;api.result(R.bot?(w?'botWin':'botLoss'):w?'win':'loss').catch(()=>{})}
 /* ---------- ตารางห้อง ---------- */
 function lobby(type,o={}){const m=JSON.stringify({m:rid(10),type,...o});for(const c of clients)if(c.connected)c.publish(LOBBY,m,{qos:0})}
-const advert=()=>{if(waiting())lobby('room',{code:R.code,title:R.title,name:R.name})};
+const advert=()=>{if(waiting())lobby('room',{code:R.code,title:R.title,name:R.name,...card()})};
 function hear(b){if(b.length>600)return;let m;try{m=JSON.parse(b.toString())}catch{return}if(!m||typeof m.m!=='string'||seen.has(m.m))return;seen.add(m.m);
   if(m.type==='who'){if(waiting())setTimeout(advert,Math.random()*400);return}
   if(R||typeof m.code!=='string'||cleanCode(m.code)!==m.code||m.code.length<4)return;
-  if(m.type==='room'){if(rooms.size<40||rooms.has(m.code))rooms.set(m.code,{title:clean(m.title,20)||'ห้องไม่มีชื่อ',name:cleanName(m.name),at:Date.now()})}
+  if(m.type==='room'){if(rooms.size<40||rooms.has(m.code))rooms.set(m.code,{title:clean(m.title,20)||'ห้องไม่มีชื่อ',name:cleanName(m.name),pid:okId(m.pid)?m.pid:'',at:Date.now()})}
   else if(m.type==='gone')rooms.delete(m.code);
   drawList()}
 let listKey='';
 function drawList(){for(const[c,q]of rooms)if(Date.now()-q.at>9500)rooms.delete(c);
-  const key=JSON.stringify([...rooms].map(([c,q])=>[c,q.title,q.name]))+linked();if(key===listKey)return;listKey=key;const L=$('list');L.replaceChildren();
+  const key=JSON.stringify([...rooms].map(([c,q])=>[c,q.title,q.name,q.pid]))+linked();if(key===listKey)return;listKey=key;const L=$('list');L.replaceChildren();
   if(!rooms.size){const e=document.createElement('p');e.textContent=linked()?'ยังไม่มีห้องเปิดอยู่ กดสร้างห้อง แล้วชวนเพื่อนได้เลย':'กำลังโหลดรายชื่อห้อง…';L.append(e);return}
   for(const[c,q]of rooms){const d=document.createElement('div'),i=document.createElement('span'),t=document.createElement('b'),n=document.createElement('small'),g=document.createElement('button');
-    d.setAttribute('role','listitem');t.textContent=q.title;n.textContent='โดย '+q.name;g.textContent='เข้า';g.setAttribute('aria-label','เข้าห้อง '+q.title);g.onclick=()=>{wide();enter(c,1)};i.append(t,n);d.append(i,g);L.append(d)}}
-function send(type,o={}){if(!R)return;const m=JSON.stringify({m:rid(10),f:R.id,to:R.peer||null,type,name:R.name,...o});
+    d.setAttribute('role','listitem');t.textContent=q.title;n.textContent='โดย '+q.name+(q.pid?' #'+q.pid:'');g.textContent='เข้า';g.setAttribute('aria-label','เข้าห้อง '+q.title);g.onclick=()=>{wide();enter(c,1)};i.append(t,n);d.append(i,g);L.append(d)}}
+function send(type,o={}){if(!R)return;const m=JSON.stringify({m:rid(10),f:R.id,to:R.peer||null,type,name:R.name,...card(),...o});
   for(const c of clients)if(c.connected)c.publish(topic(),m,{qos:0})}
 const beat=()=>R&&!R.bot&&send(R&&R.side===1&&!R.peer?'join':'hb',{n:S?S.n:0,...(S&&S.turn===R.side&&V&&V.n===S.n?{x:S.x[R.side]}:{})});
 const sync=()=>send('st',{S,shot:last&&last.n===S.n?last:null});
@@ -216,7 +251,7 @@ function recv(b){
     if(!R.peer){if(m.type!=='st')return;R.peer=m.f;sfx.join()}
     if(m.f!==R.peer)return;
   }
-  peerSeen=Date.now();R.peerName=cleanName(m.name);
+  peerSeen=Date.now();R.peerName=cleanName(m.name);learn(m);
   if(m.type==='st'&&okS(m.S)&&(!S||m.S.n>S.n)){
     const live=S&&m.S.n===S.n+1&&okShot(m.shot)&&V&&V.n===S.n;
     S=m.S;last=null;foeX=null;if(live){const X=[...V.x];X[m.shot.side]=m.shot.sx;V={...V,x:X}}
@@ -234,7 +269,7 @@ function enter(code,side,old,x){
   R=old||{code,side,id:rid(12),peer:null,...x,name:cleanName($('name').value),peerName:''};full=false;peerSeen=R.bot?Date.now():0;
   try{localStorage.setItem('sb_name',R.name)}catch{}
   if(!R.bot&&location.protocol.startsWith('http'))history.replaceState(null,'','#'+R.code);
-  joinedAt=Date.now();making=false;save();resubAll();advert();drawPanel()}
+  joinedAt=Date.now();making=showProf=false;save();resubAll();advert();drawPanel()}
 function vsBot(lv){S=newGame(1,0);show(S);enter(null,null,{code:'BOT',side:0,id:rid(12),peer:'BOT',name:cleanName($('name').value),peerName:LV[lv].n,bot:lv,shots:0});clearTimeout(botT);botT=0}
 let botT=0;
 function botStep(){ // เรียกทุกเฟรม: ถึงตาบอทก็รอคิดสักครู่แล้วปา
@@ -307,6 +342,7 @@ function land(){const a=anim,o=V;anim=null;V=a.next;
     for(let i=0;i<11;i++)puffs.push({x:X+rnd(-40,40),y:Y+rnd(0,30),vx:rnd(-26,26)+V.wind*.25,vy:rnd(45,120),r:rnd(20,40),at:now+rnd(.1,.35),life:rnd(1.3,2.2)});
     for(let k=0;k<2;k++)if(o.hp[k]>V.hp[k]){setTimeout(sfx.hurt,260);if(o.hp[k]-V.hp[k]>=30)dizzy[k]=now+.5}}
   else sfx.miss();
+  if(V.over>=0&&R)tally();
   if(V.over>=0&&R)setTimeout(()=>{if(R)V&&V.over===1-R.side?sfx.lose():sfx.win()},1200);
   for(let k=0;k<2;k++)if(o.hp[k]>V.hp[k])pops.push({x:V.x[k],y:hAt(V.h,V.x[k])+(cw<600?235:195),t:'-'+(o.hp[k]-V.hp[k]),at:now});
   if(!a.hit)pops.push({x:clamp(cam.x,150,W-150),y:cam.y+430,t:'หลุดสนาม!',at:now});
@@ -316,7 +352,7 @@ function land(){const a=anim,o=V;anim=null;V=a.next;
 function drawPanel(){
   const playing=!!(R&&S&&V),away=playing&&Date.now()-peerSeen>9000,ended=playing&&!anim&&V.over>=0&&(!boom||now-boom.at>1.1);
   $('ui').hidden=!playing||ended;$('emo').hidden=!playing||ended;$('panel').hidden=playing&&!ended;
-  $('home').hidden=!!R||making;$('make').hidden=!!R||!making;$('card').className=!R&&!making&&!$('hr').hidden?'wide':'';document.body.classList.toggle('menu',!playing||ended);if(!R)drawList();$('rt').textContent=R&&R.title||'';$('rt').hidden=!(R&&R.title);$('wait').hidden=!R||playing;$('over').hidden=!ended;
+  $('home').hidden=!!R||making||showProf;$('prof').hidden=!!R||!showProf;$('make').hidden=!!R||!making||showProf;$('card').className=!R&&!making&&!showProf&&!$('hr').hidden?'wide':'';document.body.classList.toggle('menu',!playing||ended);if(!R)drawList();$('rt').textContent=R&&R.title||'';$('rt').hidden=!(R&&R.title);$('wait').hidden=!R||playing;$('over').hidden=!ended;
   $('fire').disabled=!myTurn()||!online();
   if(R&&!playing){$('code').textContent=R.code;$('share').hidden=R.side===1;
     $('wt').textContent=full?'ห้องนี้มีผู้เล่นครบ 2 คนแล้ว':R.side?(Date.now()-joinedAt>12000?'ยังไม่เจอเจ้าของห้อง ลองเช็กรหัส และให้เพื่อนเปิดหน้าเกมค้างไว้':'กำลังเข้าห้อง'):'บอกรหัสนี้ให้เพื่อน แล้วเปิดหน้านี้รอไว้'}
@@ -360,7 +396,7 @@ const point=e=>{if(!drag||!myTurn()||now<intro)return;const k=R.side,dx=(e.clien
   aim.ang=Math.round(clamp(Math.atan2(dy,Math.max(dx,0))*180/Math.PI,5,85));drawPanel()};
 cv.onpointerdown=e=>{drag=true;try{cv.setPointerCapture(e.pointerId)}catch{}point(e)};cv.onpointermove=point;cv.onpointerup=cv.onpointercancel=()=>drag=null;
 /* ---------- วาด ---------- */
-const INK='#1c1a22',COL=['#ff5a36','#2f6bff'];let cw,ch,sc,sc0,oy,safeTop=0;
+const INK='#1c1a22';let cw,ch,sc,sc0,oy,safeTop=0;
 const cam={x:W/2,y:0,z:1},PX=v=>cw/2+(v-cam.x)*sc,PY=v=>oy-(v-cam.y)*sc;
 function size(){safeTop=parseFloat(getComputedStyle($('panel')).paddingTop)-(innerHeight<=480?8:16)||0;const d=Math.min(devicePixelRatio||1,2);cw=innerWidth;ch=innerHeight;cv.width=cw*d;cv.height=ch*d;x.setTransform(d,0,0,d,0,0);
   const bar=cw<ch&&cw<600?150:96;sc=sc0=Math.max(Math.min(cw/640,(ch-bar)/560),cw/W);oy=ch-bar-Math.max(0,(ch-bar-620*sc)*.04)}
@@ -450,7 +486,7 @@ function bomb(X,Y,r){x.fillStyle=INK;x.beginPath();x.arc(X,Y,r,0,7);x.fill();x.f
   x.strokeStyle='#8a5330';x.lineWidth=r*.3;x.beginPath();x.moveTo(X,Y-r);x.quadraticCurveTo(X+r*.3,Y-r*1.7,X+r*.9,Y-r*1.6);x.stroke();x.fillStyle=Math.sin(now*40)>0?'#ffb52e':'#ff5a36';x.beginPath();x.arc(X+r*.95,Y-r*1.6,r*.38,0,7);x.fill()}
 function hud(){const top=safeTop,bw=Math.min(cw*.36,260);
   for(let k=0;k<2;k++){const l=k?cw-12-bw:12,Y=top+34;const n=k===R.side?R.name:R.peerName;
-    txt(n+(k===R.side?' (คุณ)':''),k?cw-12:12,top+26,16,'#fff',k?'right':'left',4);
+    const id=k===R.side?me&&me.id:R.pid;txt(n+(id&&cw>640?' #'+id:'')+(k===R.side?' (คุณ)':''),k?cw-12:12,top+26,16,'#fff',k?'right':'left',4);
     x.fillStyle=INK;x.beginPath();x.roundRect(l-3,Y-1,bw+6,22,9);x.fill();x.fillStyle='#fff';x.beginPath();x.roundRect(l,Y+2,bw,16,6);x.fill();
     const w=bw*V.hp[k]/100;x.fillStyle=COL[k];if(w>1){x.beginPath();x.roundRect(k?l+bw-w:l,Y+2,w,16,6);x.fill()}txt(V.hp[k],k?l+16:l+bw-16,Y+15.5,14,INK,'center',0)}
   const wd=V.wind,m=cw/2,Y=top+44;txt('ลม '+Math.abs(Math.round(wd/10)),m,top+26,16,'#fff','center',4);
@@ -477,6 +513,6 @@ try{$('name').value=localStorage.getItem('sb_name')||''}catch{}
 const old=store.get(),hash=cleanCode(location.hash.slice(1));
 if(old&&old.R&&(!hash||hash===old.R.code)){if(okS(old.S)){S=old.S;show(S)}else if(old.S){old.R=null;store.del()}if(old.R)enter(null,null,old.R)}
 else if(hash){$('join').value=hash;$('create').hidden=$('bots').hidden=$('hr').hidden=true;$('home').className='solo';$('bjoin').className='go'}
-connect();size();drawPanel();requestAnimationFrame(frame);
+connect();size();boot();drawPanel();requestAnimationFrame(frame);
 if(window.TEST_BROKERS)window.T={get AC(){return AC},duck,rooms,get S(){return S},get V(){return V},get R(){return R},get busy(){return!!anim},aim,flight,myTurn,left,fire:()=>shoot(R.side,aim.ang,aim.pow),newGame,resolve,botAim};
 }</script></body></html>

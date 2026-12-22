@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function me(uid) { return request.auth != null && request.auth.uid == uid; }
+    function idOk(id) { return id is string && id.matches('^[A-HJ-NP-Z2-9]{5}$'); }
+    function shape(d) {
+      return d.keys().hasOnly(['id','name','color','win','loss','botWin','botLoss','created'])
+        && d.keys().hasAll(['id','name','color','win','loss','botWin','botLoss','created'])
+        && idOk(d.id) && d.name is string && d.name.size() >= 1 && d.name.size() <= 12
+        && d.color is int && d.color >= 0 && d.color <= 7
+        && d.win is int && d.loss is int && d.botWin is int && d.botLoss is int;
+    }
+    function step(a, b) { return b == a || b == a + 1; }
+
+    match /players/{uid} {
+      allow get: if me(uid);
+      allow create: if me(uid) && shape(request.resource.data)
+        && request.resource.data.win == 0 && request.resource.data.loss == 0
+        && request.resource.data.botWin == 0 && request.resource.data.botLoss == 0
+        && request.resource.data.created == request.time
+        && getAfter(/databases/$(db)/documents/ids/$(request.resource.data.id)).data.uid == uid;
+      allow update: if me(uid) && shape(request.resource.data)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.created == resource.data.created
+        && step(resource.data.win, request.resource.data.win)
+        && step(resource.data.loss, request.resource.data.loss)
+        && step(resource.data.botWin, request.resource.data.botWin)
+        && step(resource.data.botLoss, request.resource.data.botLoss);
+      allow delete: if me(uid) && !existsAfter(/databases/$(db)/documents/ids/$(resource.data.id));
+    }
+    match /ids/{id} {
+      allow create: if idOk(id) && request.resource.data.keys().hasOnly(['uid'])
+        && me(request.resource.data.uid)
+        && getAfter(/databases/$(db)/documents/players/$(request.auth.uid)).data.id == id;
+      allow delete: if me(resource.data.uid)
+        && !existsAfter(/databases/$(db)/documents/players/$(request.auth.uid));
+    }
+  }
+}
