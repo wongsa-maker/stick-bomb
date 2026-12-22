@@ -164,11 +164,11 @@ function recv(b){
     if(live)play(m.shot,m.shot.hit,S);else show(S);
     save();
   }else if(m.type==='hb'&&S&&num(m.n,0,1e6)&&m.n<S.n)sync();
-  else if((m.type==='walk'||m.type==='hb')&&S&&m.n===S.n&&S.turn!==R.side&&num(m.x,0,W)){foeX=m.x;if(m.type==='walk')return}
+  else if((m.type==='walk'||m.type==='hb')&&S&&S.over<0&&m.n===S.n&&S.turn!==R.side&&num(m.x,0,W)){foeX=m.x;if(m.type==='walk')return}
   else if(m.type==='again'&&R.side===0&&S&&S.over>=0)rematch();
   else if(m.type==='emo'&&num(m.e,0,EMO.length-1))bubble[1-R.side]={t:EMO[Math.floor(m.e)],at:now};
   drawPanel()}
-function rematch(){S=newGame(S.n+1,S.round+1);last=null;R.shots=0;show(S);save();sync();drawPanel()}
+function rematch(){foeX=null;S=newGame(S.n+1,S.round+1);last=null;R.shots=0;show(S);save();sync();drawPanel()}
 setInterval(()=>{if(R){if(R.bot)peerSeen=Date.now();beat();drawPanel()}},2500);
 addEventListener('visibilitychange',()=>{if(!document.hidden&&R)beat()});
 function enter(code,side,old){
