@@ -13,15 +13,17 @@ button:active{transform:translateY(3px);box-shadow:0 1px 0 #1c1a22}
 button:disabled{opacity:.45}
 button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .go{background:#ff5a36;color:#fff}
-#ui{position:fixed;left:0;right:0;bottom:0;padding:8px max(10px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center}
+#ui>*{pointer-events:auto}#emo{z-index:2}
+#ui{pointer-events:none;position:fixed;left:0;right:0;bottom:0;padding:8px max(10px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center}
 .grp{display:flex;align-items:center;gap:6px;background:#fff;border:3px solid #1c1a22;border-radius:14px;height:52px;padding:0 4px}
 .grp button{border:0;box-shadow:none;min-height:44px;width:44px;padding:0;font-size:24px;background:#ffe1a8}
 .grp output{width:62px;text-align:center;font-weight:700;line-height:1.05}
 .grp small{display:block;font-weight:500;font-size:13px}
 #fire{height:52px;min-width:112px;font-size:22px}
-#emo{position:fixed;right:max(8px,env(safe-area-inset-right));top:calc(112px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px}
-#emo button{width:48px;padding:0;font-size:14px}
-#panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+#emo{position:fixed;right:max(8px,env(safe-area-inset-right));top:calc(112px + env(safe-area-inset-top));display:flex;gap:8px}
+@media(max-width:480px){#emo{left:0;right:0!important;justify-content:center}}
+#emo button{width:52px;padding:0;font-size:14px}
+#panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top)) 16px 16px;overflow:auto}
 #card{background:#fff;border:4px solid #1c1a22;border-radius:22px;box-shadow:0 8px 0 #1c1a22;padding:20px;width:100%;max-width:380px;display:grid;gap:12px;text-align:center}
 h1{font-size:34px;line-height:1.1;margin:0}p{margin:0}
 input{font:700 20px Kanit,sans-serif;width:100%;min-height:50px;border:3px solid #1c1a22;border-radius:14px;padding:4px 14px;text-align:center;user-select:text;-webkit-user-select:text;color:#1c1a22;background:#fff}
@@ -29,7 +31,7 @@ input{font:700 20px Kanit,sans-serif;width:100%;min-height:50px;border:3px solid
 .row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
 label{text-align:left;font-size:15px}
 #net{font-size:14px;color:#5a5563}
-@media(max-height:480px){#emo{flex-direction:row;top:calc(84px + env(safe-area-inset-top))}h1{font-size:26px}#card{gap:8px;padding:12px 16px}}
+@media(max-height:480px){#ui{justify-content:flex-end}#emo{top:auto;right:auto;left:max(8px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));width:176px;flex-wrap:wrap}h1{font-size:26px}#card{gap:8px;padding:12px 16px}}
 </style></head><body>
 <canvas id="c" aria-label="สนามปาระเบิด"></canvas>
 <div id="emo" hidden></div>
@@ -44,6 +46,7 @@ label{text-align:left;font-size:15px}
     <label>ชื่อของคุณ<input id="name" maxlength="12" autocomplete="off" placeholder="ผู้เล่น"></label>
     <button id="create" class="go">สร้างห้อง</button>
     <div class="row"><input id="join" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="รหัสห้อง" aria-label="รหัสห้อง"><button id="bjoin">เข้าห้อง</button></div>
+    <div id="bots" style="display:grid;gap:8px"><p>เล่นกับบอท</p><div class="row"><button data-b="1">ง่าย</button><button data-b="2">กลาง</button><button data-b="3">ยาก</button></div></div>
   </div>
   <div id="wait" hidden style="display:grid;gap:12px">
     <p id="wt"></p><div id="code"></div>
@@ -90,6 +93,13 @@ function resolve(S,hit){ // ผลหลังระเบิด = สถาน�
     for(let i=0;i<N;i++){const dx=i*STEP-hx;if(Math.abs(dx)<62){const b=hy-Math.sqrt(62*62-dx*dx);if(T.h[i]>b)T.h[i]=Math.round(Math.max(24,b))}}}
   if(T.hp[0]<=0||T.hp[1]<=0)T.over=T.hp[0]<=0&&T.hp[1]<=0?2:T.hp[0]<=0?1:0;
   return T}
+/* ---------- บอท: หามุมกับแรงที่ดีที่สุด แล้วเติมความพลาดตามระดับ ---------- */
+const LV=[null,{n:'บอทง่าย',wind:0,pow:8,ang:5,learn:1},{n:'บอทกลาง',wind:.6,pow:9,ang:5,learn:.78},{n:'บอทยาก',wind:1,pow:3.2,ang:1.8,learn:1}];
+const gauss=()=>Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(6.2832*Math.random());
+function botAim(S,side,lv,shots){const L=LV[lv],G2={...S,wind:S.wind*L.wind},tx=S.x[1-side],ty=hAt(S.h,tx)+40;let best=1e9,a0=55,p0=70;
+  for(let a=36;a<=78;a+=3)for(let p=40;p<=100;p+=2){const h=flight(G2,side,a,p).hit;if(!h)continue;const d=Math.hypot(h[0]-tx,h[1]-ty)+(Math.abs(h[0]-S.x[side])<130?500:0)+Math.random()*12;if(d<best){best=d;a0=a;p0=p}}
+  const k=Math.max(.25,L.learn**shots);
+  return{ang:Math.round(clamp(a0+gauss()*L.ang*k,20,85)),pow:Math.round(clamp(p0+gauss()*L.pow*k,25,100))}}
 /* ---------- ตรวจข้อมูลที่มาจากอีกเครื่อง ---------- */
 const num=(v,a,b)=>typeof v==='number'&&isFinite(v)&&v>=a&&v<=b;
 const okS=s=>s&&num(s.n,1,1e6)&&num(s.round,0,1e5)&&(s.turn===0||s.turn===1)&&num(s.wind,-200,200)&&num(s.over,-1,2)
@@ -106,14 +116,15 @@ const store={get(){try{return JSON.parse(sessionStorage.getItem('sb'))}catch{ret
 let R=null,clients=[],seen=new Set(),S=null,last=null; // R={code,side,id,peer,name,peerName}; last={shot,S}
 let peerSeen=0,full=false,joinedAt=0;
 const topic=()=>'stick-bomb/v1/'+R.code;
-const online=()=>clients.some(c=>c.connected);
+const online=()=>!!(R&&R.bot)||clients.some(c=>c.connected);
 function connect(){
+  if(R.bot)return;
   joinedAt=Date.now();
   clients=BROKERS.map(u=>{const c=mqtt.connect(u,{clientId:'sb_'+rid(12),reconnectPeriod:2500,connectTimeout:9000,keepalive:20,clean:true});
     c.on('connect',()=>c.subscribe(topic(),{qos:0},()=>beat()));c.on('error',()=>{});c.on('message',(t,b)=>recv(b));return c})}
 function send(type,o={}){if(!R)return;const m=JSON.stringify({m:rid(10),f:R.id,to:R.peer||null,type,name:R.name,...o});
   for(const c of clients)if(c.connected)c.publish(topic(),m,{qos:0})}
-const beat=()=>send(R&&R.side===1&&!R.peer?'join':'hb',{n:S?S.n:0});
+const beat=()=>R&&!R.bot&&send(R&&R.side===1&&!R.peer?'join':'hb',{n:S?S.n:0});
 const sync=()=>send('st',{S,shot:last&&last.n===S.n?last:null});
 const save=()=>R&&store.set({R,S});
 function recv(b){
@@ -140,15 +151,24 @@ function recv(b){
   else if(m.type==='again'&&R.side===0&&S&&S.over>=0)rematch();
   else if(m.type==='emo'&&num(m.e,0,EMO.length-1))bubble[1-R.side]={t:EMO[Math.floor(m.e)],at:now};
   drawPanel()}
-function rematch(){S=newGame(S.n+1,S.round+1);last=null;show(S);save();sync();drawPanel()}
-setInterval(()=>{if(R){beat();drawPanel()}},2500);
+function rematch(){S=newGame(S.n+1,S.round+1);last=null;R.shots=0;show(S);save();sync();drawPanel()}
+setInterval(()=>{if(R){if(R.bot)peerSeen=Date.now();beat();drawPanel()}},2500);
 addEventListener('visibilitychange',()=>{if(!document.hidden&&R)beat()});
 function enter(code,side,old){
-  R=old||{code,side,id:rid(12),peer:null,name:cleanName($('name').value),peerName:''};full=false;peerSeen=0;
+  R=old||{code,side,id:rid(12),peer:null,name:cleanName($('name').value),peerName:''};full=false;peerSeen=R.bot?Date.now():0;
   try{localStorage.setItem('sb_name',R.name)}catch{}
-  if(location.protocol.startsWith('http'))history.replaceState(null,'','#'+R.code);
+  if(!R.bot&&location.protocol.startsWith('http'))history.replaceState(null,'','#'+R.code);
   save();connect();drawPanel()}
-function leave(){for(const c of clients)c.end(true);clients=[];R=S=V=last=anim=null;store.del();
+function vsBot(lv){S=newGame(1,0);show(S);enter(null,null,{code:'BOT',side:0,id:rid(12),peer:'BOT',name:cleanName($('name').value),peerName:LV[lv].n,bot:lv,shots:0});clearTimeout(botT);botT=0}
+let botT=0;
+function botStep(){ // เรียกทุกเฟรม: ถึงตาบอทก็รอคิดสักครู่แล้วปา
+  if(botT||!R||!R.bot||!S||anim||V.n!==S.n||S.over>=0||S.turn!==1)return;
+  botT=setTimeout(()=>{botT=0;if(!R||!R.bot||!S||anim||S.over>=0||S.turn!==1)return;
+    const a=botAim(S,1,R.bot,R.shots++);shoot(1,a.ang,a.pow)},rnd(1100,1900))}
+function botTalk(o,v,side){if(!R||!R.bot)return;const hurt=k=>o.hp[k]>v.hp[k];let e=-1;
+  if(hurt(1))e=2;else if(side===1)e=hurt(0)?(Math.random()<.5?0:1):3;else if(Math.random()<.4)e=0;
+  if(e>=0&&Math.random()<.65)bubble[1]={t:EMO[e],at:now+.4}}
+function leave(){clearTimeout(botT);botT=0;for(const c of clients)c.end(true);clients=[];R=S=V=last=anim=null;store.del();$('create').hidden=$('bots').hidden=false;
   if(location.protocol.startsWith('http'))history.replaceState(null,'',location.pathname);drawPanel()}
 /* ---------- ภาพที่แสดง: V คือสถานะบนจอ ตามหลัง S จนลูกระเบิดตก ---------- */
 let V=null,anim=null,now=0,boom=null,bits=[],pops=[],shake=0,bubble=[null,null],aim={ang:50,pow:60},drag=null,trail=[];
@@ -156,14 +176,16 @@ const EMO=['555','แม่น!','โอ๊ย','พลาด'];
 function show(s){V=s;anim=null;drawPanel()}
 function play(shot,hit,next){anim={pts:flight(V,shot.side,shot.ang,shot.pow).pts,hit:Array.isArray(hit)&&num(hit[0],-300,W+300)&&num(hit[1],-300,3000)?hit:null,next,side:shot.side,at:now,shot};trail=[]}
 const myTurn=()=>R&&S&&V&&!anim&&V.n===S.n&&S.over<0&&S.turn===R.side;
-function fire(){if(!myTurn()||!online())return;
-  const f=flight(S,R.side,aim.ang,aim.pow),T=resolve(S,f.hit),shot={side:R.side,ang:aim.ang,pow:aim.pow,hit:f.hit,n:T.n};
+const fire=()=>{if(myTurn()&&online())shoot(R.side,aim.ang,aim.pow)};
+function shoot(side,ang,pow){
+  const f=flight(S,side,ang,pow),T=resolve(S,f.hit),shot={side,ang,pow,hit:f.hit,n:T.n};
   play(shot,f.hit,T);S=T;last=shot;save();sync();drawPanel()}
 function land(){const a=anim,o=V;anim=null;V=a.next;
   if(a.hit){boom={x:a.hit[0],y:a.hit[1],at:now};shake=1;
     for(let i=0;i<26;i++)bits.push({x:a.hit[0],y:a.hit[1],vx:rnd(-260,260),vy:rnd(80,460),r:rnd(4,11),c:['#7a4a2b','#ffb52e','#ff5a36','#3f8f3a'][i%4],at:now})}
-  for(let k=0;k<2;k++)if(o.hp[k]>V.hp[k])pops.push({x:V.x[k],y:hAt(V.h,V.x[k])+130,t:'-'+(o.hp[k]-V.hp[k]),at:now});
+  for(let k=0;k<2;k++)if(o.hp[k]>V.hp[k])pops.push({x:V.x[k],y:hAt(V.h,V.x[k])+(cw<600?235:195),t:'-'+(o.hp[k]-V.hp[k]),at:now});
   if(!a.hit)pops.push({x:W/2,y:430,t:'หลุดสนาม!',at:now});
+  botTalk(o,V,a.side);
   if(S&&S.n>V.n)show(S);setTimeout(drawPanel,V.over>=0?1300:0)}
 /* ---------- แผงเมนู ---------- */
 function drawPanel(){
@@ -174,9 +196,10 @@ function drawPanel(){
   if(R&&!playing){$('code').textContent=R.code;$('share').hidden=R.side===1;
     $('wt').textContent=full?'ห้องนี้มีผู้เล่นครบ 2 คนแล้ว':R.side?(Date.now()-joinedAt>12000?'ยังไม่เจอเจ้าของห้อง ลองเช็กรหัส และให้เพื่อนเปิดหน้าเกมค้างไว้':'กำลังเข้าห้อง'):'บอกรหัสนี้ให้เพื่อน แล้วเปิดหน้านี้รอไว้'}
   if(ended){const w=V.over;$('ot').textContent=w===2?'เสมอกัน!':w===R.side?'คุณชนะ!':'คุณแพ้!';
-    $('os').textContent=away?'เพื่อนหลุดไป รอเพื่อนกลับมาก่อนนะ':'พลังที่เหลือ '+V.hp[R.side]+' ต่อ '+V.hp[1-R.side];$('again').disabled=away}
-  $('net').textContent=!R?'เล่น 2 คน คนละเครื่องผ่านเน็ต':online()?'เชื่อมต่อแล้ว':'กำลังเชื่อมต่อ…';
+    $('os').textContent=away?'เพื่อนหลุดไป รอเพื่อนกลับมาก่อนนะ':'พลังที่เหลือ '+V.hp[R.side]+' ต่อ '+V.hp[1-R.side];$('again').disabled=away;$('leave2').textContent=R.bot?'กลับหน้าแรก':'ออกจากห้อง'}
+  $('net').textContent=!R?'เล่นกับเพื่อนคนละเครื่อง หรือซ้อมกับบอทก่อน':R.bot?'':online()?'เชื่อมต่อแล้ว':'กำลังเชื่อมต่อ…';
   $('oa').innerHTML='<small>มุม</small>'+aim.ang+'°';$('op').innerHTML='<small>แรง</small>'+aim.pow}
+document.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>vsBot(+b.dataset.b));
 $('create').onclick=()=>enter(rid(5),0);
 $('bjoin').onclick=()=>{const c=cleanCode($('join').value);if(c.length>3)enter(c,1);else $('join').focus()};
 $('leave').onclick=$('leave2').onclick=leave;
@@ -185,6 +208,7 @@ $('share').onclick=async()=>{const url=location.protocol.startsWith('http')?loca
   try{if(navigator.share)await navigator.share(url?{text,url}:{text});else{await navigator.clipboard.writeText(text+' '+url);$('share').textContent='คัดลอกแล้ว'}}catch{}};
 $('fire').onclick=fire;
 EMO.forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{bubble[R.side]={t,at:now};send('emo',{e:i})};$('emo').append(b)});
+{const b=document.createElement('button');let t=0;b.id='quit';b.textContent='ออก';b.onclick=()=>{clearTimeout(t);if(b.textContent!=='ออก'){b.textContent='ออก';leave()}else{b.textContent='แน่ใจ?';t=setTimeout(()=>b.textContent='ออก',2500)}};$('emo').append(b)}
 const adj=(k,d)=>{aim[k]=clamp(aim[k]+d,k==='ang'?5:10,k==='ang'?85:100);drawPanel()};
 document.querySelectorAll('.grp button').forEach(b=>{const k=b.dataset.a?'ang':'pow',d=+(b.dataset.a||b.dataset.p);let t;
   const stop=()=>clearInterval(t);b.onclick=e=>{if(!e.detail)adj(k,d)};
@@ -198,7 +222,7 @@ cv.onpointerup=cv.onpointercancel=()=>drag=null;
 /* ---------- วาด ---------- */
 const INK='#1c1a22',COL=['#ff5a36','#2f6bff'];let cw,ch,sc,ox,oy,safeTop=0;
 const PX=v=>ox+v*sc,PY=v=>oy-v*sc;
-function size(){safeTop=parseFloat(getComputedStyle($('emo')).top)-(innerHeight<=480?84:112)||0;const d=Math.min(devicePixelRatio||1,2);cw=innerWidth;ch=innerHeight;cv.width=cw*d;cv.height=ch*d;x.setTransform(d,0,0,d,0,0);
+function size(){safeTop=parseFloat(getComputedStyle($('panel')).paddingTop)-16||0;const d=Math.min(devicePixelRatio||1,2);cw=innerWidth;ch=innerHeight;cv.width=cw*d;cv.height=ch*d;x.setTransform(d,0,0,d,0,0);
   const bar=cw<430?138:80;sc=Math.min(cw/W,(ch-bar)/560);ox=(cw-W*sc)/2;oy=ch-bar-Math.max(0,(ch-bar-620*sc)*.04)}
 addEventListener('resize',size);
 function txt(t,X,Y,s,c,al='center',lw=5){x.font=`700 ${s}px Kanit,sans-serif`;x.textAlign=al;x.lineJoin='round';if(lw){x.strokeStyle=INK;x.lineWidth=lw;x.strokeText(t,X,Y)}x.fillStyle=c;x.fillText(t,X,Y)}
@@ -222,7 +246,7 @@ function man(k,h,X,hp,holding){const d=k?-1:1,y0=hAt(h,X),dead=hp<=0,b=Math.sin(
   x.fillStyle=INK;if(dead){x.lineWidth=3.5;for(const e of[4,15]){x.beginPath();x.moveTo(e-4,-88);x.lineTo(e+4,-80);x.moveTo(e+4,-88);x.lineTo(e-4,-80);x.stroke()}}
   else{const bl=(now+k)%3.4<.12?.15:1;for(const e of[5,15]){x.beginPath();x.ellipse(e,-84+b,3.2,5*bl,0,0,7);x.fill()}x.lineWidth=3;x.beginPath();if(hp<35)x.arc(10,-69+b,4,Math.PI,0);else x.arc(10,-76+b,4.5,.2,Math.PI-.2);x.stroke()}
   x.restore();
-  const B=bubble[k];if(B&&now-B.at<2.4){const X1=PX(X)+(k?-1:1)*26,Y1=PY(y0+150);x.font='700 18px Kanit,sans-serif';const w=x.measureText(B.t).width+22,l=clamp(X1-w/2,6,cw-w-6);x.fillStyle='#fff';x.strokeStyle=INK;x.lineWidth=3;x.beginPath();x.roundRect(l,Y1-30,w,34,12);x.fill();x.stroke();txt(B.t,l+w/2,Y1-7,18,INK,'center',0)}}
+  const B=bubble[k];if(B&&now>=B.at&&now-B.at<2.4){const X1=PX(X)+(k?-1:1)*26,Y1=PY(y0+150);x.font='700 18px Kanit,sans-serif';const w=x.measureText(B.t).width+22,l=clamp(X1-w/2,6,cw-w-6);x.fillStyle='#fff';x.strokeStyle=INK;x.lineWidth=3;x.beginPath();x.roundRect(l,Y1-30,w,34,12);x.fill();x.stroke();txt(B.t,l+w/2,Y1-7,18,INK,'center',0)}}
 function bomb(X,Y,r){x.fillStyle=INK;x.beginPath();x.arc(X,Y,r,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(X-r*.35,Y-r*.35,r*.24,0,7);x.fill();
   x.strokeStyle='#8a5330';x.lineWidth=r*.3;x.beginPath();x.moveTo(X,Y-r);x.quadraticCurveTo(X+r*.3,Y-r*1.7,X+r*.9,Y-r*1.6);x.stroke();x.fillStyle=Math.sin(now*40)>0?'#ffb52e':'#ff5a36';x.beginPath();x.arc(X+r*.95,Y-r*1.6,r*.38,0,7);x.fill()}
 function hud(){const top=safeTop,bw=Math.min(cw*.36,260);
@@ -236,6 +260,7 @@ function hud(){const top=safeTop,bw=Math.min(cw*.36,260);
   if(msg)txt(msg,cw/2,top+88,20,myTurn()&&!away?'#ffe14d':'#fff')}
 let prev=0,pd='';
 function frame(t){requestAnimationFrame(frame);now=t/1000;const dt=Math.min(.05,now-prev);prev=now;if(cw!==innerWidth||ch!==innerHeight)size();
+  botStep();
   x.save();shake=Math.max(0,shake-dt*2.5);if(shake)x.translate(Math.sin(now*70)*7*shake,Math.cos(now*83)*7*shake);
   sky();const s=V||demo;ground(s.h);
   const my=myTurn();for(let k=0;k<2;k++)man(k,s.h,s.x[k],s.hp[k],!anim&&(V?V.over<0&&V.turn===k&&(k!==R.side||my):k===0));
@@ -253,7 +278,7 @@ const demo=newGame(1,0);demo.wind=30;
 try{$('name').value=localStorage.getItem('sb_name')||''}catch{}
 const old=store.get(),hash=cleanCode(location.hash.slice(1));
 if(old&&old.R&&(!hash||hash===old.R.code)){if(okS(old.S)){S=old.S;V=S}enter(null,null,old.R)}
-else if(hash){$('join').value=hash;$('create').hidden=true;$('bjoin').className='go'}
+else if(hash){$('join').value=hash;$('create').hidden=$('bots').hidden=true;$('bjoin').className='go'}
 size();drawPanel();requestAnimationFrame(frame);
-if(window.TEST_BROKERS)window.T={get S(){return S},get V(){return V},get R(){return R},get busy(){return!!anim},aim,flight,myTurn};
+if(window.TEST_BROKERS)window.T={get S(){return S},get V(){return V},get R(){return R},get busy(){return!!anim},aim,flight,myTurn,newGame,resolve,botAim};
 }</script></body></html>
