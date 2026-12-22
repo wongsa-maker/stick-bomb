@@ -8,7 +8,7 @@ service cloud.firestore {
         && d.keys().hasAll(['id','name','color','win','loss','botWin','botLoss','created'])
         && idOk(d.id) && d.name is string && d.name.size() >= 1 && d.name.size() <= 12
         && d.color is int && d.color >= 0 && d.color <= 7
-        && (!('hat' in d) || (d.hat is int && d.hat >= 0 && d.hat <= 5))
+        && (!('hat' in d) || (d.hat is int && d.hat >= 0 && d.hat <= 11))
         && d.win is int && d.loss is int && d.botWin is int && d.botLoss is int;
     }
     function step(a, b) { return b == a || b == a + 1; }
