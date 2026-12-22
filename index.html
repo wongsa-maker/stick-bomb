@@ -163,9 +163,11 @@ const isCard=k=>typeof k==='string'&&Object.hasOwn(CARDS,k);
 function useNow(S,side,k){const T={...S,cu:k,en:[...S.en],hp:[...S.hp],sh:[...S.sh]};T.en[side]-=CARDS[k].c;if(k==='heal')T.hp[side]=Math.min(100,T.hp[side]+25);else T.sh[side]=1;return T}
 const canUse=(S,side,k)=>isCard(k)&&S.cu===''&&S.en[side]>=CARDS[k].c;
 const fan=(S,side,ang,pow,k)=>(k==='tri'?[pow,pow-3,pow+3]:[pow]).map(p=>flight(S,side,ang,p,k));
+/* หันหาคู่ต่อสู้เสมอ: 1 = ขวา, -1 = ซ้าย */
+const face=(S,k)=>Math.sign(S.x[1-k]-S.x[k])||(k?-1:1);
 function flight(S,side,ang,pow,card){ // คืนเส้นทางและจุดระเบิด
   let hop=card==='hop'?2:0;const bn=[];
-  const d=side?-1:1,a=ang*Math.PI/180,v=pow*VK;
+  const d=face(S,side),a=ang*Math.PI/180,v=pow*VK;
   let x=S.x[side]+d*16,y=hAt(S.h,S.x[side])+92,vx=d*Math.cos(a)*v,vy=Math.sin(a)*v;const pts=[[x,y]];
   for(let i=1;i<2400;i++){
     vx+=S.wind*DT;vy-=G*DT;x+=vx*DT;y+=vy*DT;
@@ -212,8 +214,8 @@ const rid=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>AB[b%32]).joi
 const store={get(){try{return JSON.parse(sessionStorage.getItem('sb'))}catch{return null}},set(v){try{sessionStorage.setItem('sb',JSON.stringify(v))}catch{}},del(){try{sessionStorage.removeItem('sb')}catch{}}};
 let R=null,clients=[],seen=new Set(),S=null,last=null; // R={code,side,id,peer,name,peerName}; last={shot,S}
 let peerSeen=0,full=false;
-const topic=()=>'stick-bomb/v4/'+R.code;
-const linked=()=>clients.some(c=>c.connected),online=()=>!!(R&&R.bot)||linked(),LOBBY='stick-bomb/v4/lobby';
+const topic=()=>'stick-bomb/v5/'+R.code;
+const linked=()=>clients.some(c=>c.connected),online=()=>!!(R&&R.bot)||linked(),LOBBY='stick-bomb/v5/lobby';
 const waiting=()=>R&&R.pub&&R.side===0&&!R.peer;
 let joinedAt=0,rooms=new Map();
 const wants=()=>!R?[LOBBY]:R.bot?[]:waiting()?[topic(),LOBBY]:[topic()];
@@ -327,7 +329,7 @@ function vsBot(lv){S=newGame(1,0);show(S);enter(null,null,{code:'BOT',side:0,id:
 let botT=0;
 function botStep(){ // เรียกทุกเฟรม: ถึงตาบอทก็รอคิดสักครู่แล้วปา
   if(botT||!R||!R.bot||!S||anim||V.n!==S.n||S.over>=0||S.turn!==1)return;
-  if(Math.random()<[0,.3,.45,.65][R.bot])foeX=clamp(S.x[1]+(Math.random()<.5?-1:1)*rnd(50,WALK),W*.62,W-60);
+  if(Math.random()<[0,.3,.45,.65][R.bot])foeX=clamp(S.x[1]+(Math.random()<.5?-1:1)*rnd(50,WALK),60,W-60);
   botT=setTimeout(()=>{botT=0;if(!R||!R.bot||!S||anim||S.over>=0||S.turn!==1)return;if(foeX!==null){moveTo(1,foeX);foeX=null}
     const k=botCard();if(k&&CARDS[k].now){instant(1,k);botT=setTimeout(()=>{botT=0;botThrow('')},900);return}botThrow(k)},rnd(1100,1700)+(foeX!==null?Math.abs(foeX-S.x[1])/95*1000:0))}
 const botThrow=k=>{if(!R||!R.bot||!S||anim||S.over>=0||S.turn!==1)return;const a=botAim(S,1,R.bot,R.shots++,k);shoot(1,a.ang,a.pow,k)};
@@ -462,7 +464,7 @@ document.querySelectorAll('.grp button').forEach(b=>{const k='ang',d=+b.dataset.
   b.onpointerdown=()=>{adj(k,d);let n=0;stop();t=setInterval(()=>{if(++n>4)adj(k,d)},70)};b.onpointerup=b.onpointerleave=b.onpointercancel=stop});
 /* แตะหรือลากบนฉากเพื่อชี้ทิศ */
 const cv=$('c'),x=cv.getContext('2d');
-const point=e=>{if(!drag||!myTurn()||now<intro)return;const k=R.side,dx=(e.clientX-PX(V.x[k]))*(k?-1:1),dy=PY(hAt(V.h,V.x[k])+92)-e.clientY;if(Math.hypot(dx,dy)<20)return;
+const point=e=>{if(!drag||!myTurn()||now<intro)return;const k=R.side,dx=(e.clientX-PX(V.x[k]))*face(V,k),dy=PY(hAt(V.h,V.x[k])+92)-e.clientY;if(Math.hypot(dx,dy)<20)return;
   aim.ang=Math.round(clamp(Math.atan2(dy,Math.max(dx,0))*180/Math.PI,5,85));drawPanel()};
 cv.onpointerdown=e=>{drag=true;try{cv.setPointerCapture(e.pointerId)}catch{}point(e)};cv.onpointermove=point;cv.onpointerup=cv.onpointercancel=()=>drag=null;
 /* ---------- วาด ---------- */
@@ -510,7 +512,7 @@ function mini(){const low=cw>ch&&ch<480,w=low?clamp(cw-560,90,170):Math.min(cw*.
   for(let i=0;i<2;i++){x.fillStyle=COL[i];x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.arc(l+s.x[i]*k,Y(hAt(s.h,s.x[i])+70),4.5,0,7);x.fill();x.stroke()}
   if(anim){const i=Math.floor((now-anim.at)*78);for(const f of anim.fl){const q=f.pts[clamp(i,0,f.pts.length-1)];x.fillStyle='#ffe14d';x.beginPath();x.arc(l+q[0]*k,Math.max(t+2,Y(q[1])),3,0,7);x.fill()}}x.restore()}
 /* ลูกศรเล็ง: ยิ่งแรงยิ่งยาว */
-function arrow(){const d=R.side?-1:1,a=aim.ang*Math.PI/180,X=PX(V.x[R.side]+d*16),Y=PY(hAt(V.h,V.x[R.side])+92),L=(70+aim.pow*2.1)*sc,q=sc*1.1;
+function arrow(){const d=face(V,R.side),a=aim.ang*Math.PI/180,X=PX(V.x[R.side]+d*16),Y=PY(hAt(V.h,V.x[R.side])+92),L=(70+aim.pow*2.1)*sc,q=sc*1.1;
   x.save();x.translate(X,Y);x.rotate(d>0?-a:a-Math.PI);const g=x.createLinearGradient(20*q,0,L,0);g.addColorStop(0,'rgba(255,255,255,.08)');g.addColorStop(1,'rgba(255,255,255,.55)');x.fillStyle=g;
   x.beginPath();x.moveTo(20*q,-3*q);x.lineTo(L-26*q,-8*q);x.lineTo(L-28*q,-19*q);x.lineTo(L,0);x.lineTo(L-28*q,19*q);x.lineTo(L-26*q,8*q);x.lineTo(20*q,3*q);x.closePath();x.fill();x.restore()}
 function ground(h){const path=o=>{x.beginPath();x.moveTo(-5,PY(h[0]-o));for(let i=0;i<N;i++)x.lineTo(PX(i*STEP),PY(h[i]-o));x.lineTo(cw+5,PY(h[N-1]-o));x.lineTo(cw+5,ch+9);x.lineTo(-5,ch+9);x.closePath()};
@@ -531,7 +533,7 @@ function crouch(dt){for(let k=0;k<2;k++){let t=0;if(V&&V.hp[k]>0){
   if(t!==low[k]){low[k]=t;t?sfx.duck():sfx.rise()}
   for(let q=0;q<4;q++){const h=dt/4;duckV[k]+=((t-duck[k])*230-duckV[k]*15)*h;duck[k]+=duckV[k]*h}duck[k]=clamp(duck[k],-.25,1.15)}
   const m=myTurn()&&V?V.n+V.round*1e6:0;if(m&&m!==told&&now>=intro){told=m;sfx.turn()}hum()}
-function man(k,h,X,hp,holding){const d=k?-1:1,y0=hAt(h,X),dead=hp<=0,b=Math.sin(now*3+k*2)*2;
+function man(k,h,X,hp,holding,d){const y0=hAt(h,X),dead=hp<=0,b=Math.sin(now*3+k*2)*2;
   x.save();x.translate(PX(X),PY(y0));x.scale(sc*d,sc);if(dead){x.rotate(-1.45);x.translate(-6,-4)}
   x.lineCap='round';x.lineJoin='round';const limb=(p,w=9)=>{x.strokeStyle=INK;x.lineWidth=w;x.beginPath();p.forEach((q,i)=>i?x.lineTo(...q):x.moveTo(...q));x.stroke()};
   const c=dead?0:duck[k],D=clamp(c,0,1),hip=-38+21*c,nk=-60+b*(1-D)+31*c,hd=-88+b*(1-D)+36*c;if(D>.5&&!CALM)x.translate(Math.sin(now*46)*1.3*D,0);
@@ -570,7 +572,7 @@ function frame(t){requestAnimationFrame(frame);now=t/1000;const dt=Math.min(.05,
   botStep();walking(dt);crouch(dt);gauge();
   x.save();shake=Math.max(0,shake-dt*2.5);if(shake)x.translate(Math.sin(now*70)*7*shake,Math.cos(now*83)*7*shake);
   camera(dt);sky();const s=V||demo;ground(s.h);
-  const my=myTurn();for(let k=0;k<2;k++)man(k,s.h,s.x[k],s.hp[k],!anim&&(V?V.over<0&&V.turn===k&&(k!==R.side||my):k===0));
+  const my=myTurn();for(let k=0;k<2;k++)man(k,s.h,s.x[k],s.hp[k],!anim&&(V?V.over<0&&V.turn===k&&(k!==R.side||my):k===0),face(s,k));
   if(V)for(let k=0;k<2;k++)aura(k);
   if(my&&now>=intro){arrow();x.globalAlpha=.4;const p=flight(V,R.side,aim.ang,aim.pow).pts;for(let i=6;i<Math.min(p.length,34);i+=5){x.fillStyle='#fff';x.strokeStyle=INK;x.lineWidth=2;x.beginPath();x.arc(PX(p[i][0]),PY(p[i][1]),5-i*.06,0,7);x.fill();x.stroke()}x.globalAlpha=1}
   if(anim){const i=Math.floor((now-anim.at)*78),K=anim.k,r0=(K==='big'?23:K==='tri'?11:14)*Math.max(sc,.55);
