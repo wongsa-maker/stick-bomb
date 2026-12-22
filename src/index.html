@@ -47,7 +47,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
 #deck{display:grid;gap:10px}#grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(min-width:620px){#grid{grid-template-columns:repeat(3,1fr)}#card:has(#deck:not([hidden])){max-width:720px}}
 #grid button{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:0 7px;align-items:center;text-align:left;padding:5px 9px;font-size:16px;line-height:1.2}#grid svg{width:30px;height:30px;grid-row:1/3}#grid small{grid-column:2/4;font-weight:500;font-size:13px}#grid i{font-style:normal;font-size:14px;background:#57408a;color:#fff;border-radius:8px;padding:0 6px}
 #who{display:flex;gap:8px;align-items:flex-end}#who label{flex:1;min-width:0}#acc{min-height:50px;padding:2px 10px;font-size:15px;line-height:1.1}
-#prof,#pout,#pin{display:grid;gap:10px}.sm{font-size:14px;color:#5a5563}#perr:empty{display:none}#perr{color:#c2321a}
+#prof,#pout,#pin,#local{display:grid;gap:10px}.sm{font-size:14px;color:#5a5563}#perr:empty{display:none}#perr{color:#c2321a;font-size:15px}
 #cols{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}#cols button{width:44px;min-height:44px;padding:0;box-shadow:none}#cols [aria-pressed=true]{outline:4px solid #1c1a22;outline-offset:2px;background:var(--c)}#cols button{background:var(--c)}
 #stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}#stats div{border:3px solid #1c1a22;border-radius:14px;padding:4px}#stats b{display:block;font-size:22px;font-weight:700;line-height:1.2}
 #home,#make,#hl,#hr,#bots{display:grid;gap:10px;align-content:start}
@@ -96,7 +96,9 @@ body.menu #snd{top:calc(8px + env(safe-area-inset-top))}
     <div id="pout"><p>เข้าสู่ระบบแล้วจะได้ ID ของตัวเอง ใช้ได้ทุกเครื่อง เกมจะจำชื่อ สีผ้าคาดหัว และสถิติให้</p>
       <button id="gin" class="go">เข้าด้วย Google</button><p class="sm">เกมเก็บแค่ ID ชื่อเล่น สี และสถิติ ไม่บันทึกอีเมลลงในข้อมูลผู้เล่น</p></div>
     <div id="pin"><div id="stats"></div><p>สีผ้าคาดหัว</p><div id="cols"></div>
-      <div class="row"><button id="gout">ออกจากระบบ</button><button id="gdel">ลบบัญชี</button></div></div>
+      <div class="row" id="cloud"><button id="gout">ออกจากระบบ</button><button id="gdel">ลบบัญชี</button></div>
+      <div id="local"><button id="cpy">ก๊อปรหัสย้ายเครื่อง</button><div class="row"><input id="code2" autocomplete="off" spellcheck="false" placeholder="วางรหัสที่นี่" aria-label="รหัสย้ายเครื่อง"><button id="use">ใช้รหัส</button></div>
+        <p class="sm">ID อยู่ในเบราว์เซอร์เครื่องนี้ เก็บรหัสไว้เผื่อเปลี่ยนมือถือหรือล้างข้อมูล อย่าส่งรหัสให้คนอื่น</p></div></div>
     <p id="perr" role="status"></p>
     <button id="pback">กลับ</button>
   </div>
@@ -220,7 +222,23 @@ const card=()=>me?{pid:me.id,c:me.color}:{};
 const learn=m=>{R.pid=okId(m.pid)?m.pid:null;R.pc=okC(m.c)?m.c:null};
 const why=c=>/popup-closed|cancelled/.test(c)?'':/popup-blocked/.test(c)?'เบราว์เซอร์ปิดหน้าต่างล็อกอินไว้ กดอนุญาตป๊อปอัปแล้วลองใหม่':/unauthorized-domain/.test(c)?'ยังไม่ได้เพิ่มโดเมนของเกมใน Firebase':/network|unavailable/.test(c)?'เน็ตมีปัญหา ลองใหม่อีกครั้ง':'เข้าสู่ระบบไม่สำเร็จ ลองเปิดเกมใน Chrome หรือ Safari ('+c+')';
 const perr=e=>$('perr').textContent=e?why(String(e.code||e)):'';
-async function boot(){if(!FB||!location.protocol.startsWith('http'))return;try{const m=await import('./account.js');
+/* ไม่มี Firebase: เก็บ ID ไว้ในเครื่อง และย้ายเครื่องได้ด้วยรหัส */
+const KEYS=['win','loss','botWin','botLoss'];
+const okMe=p=>p&&okId(p.id)&&typeof p.name==='string'&&okC(p.color)&&KEYS.every(k=>Number.isInteger(p[k])&&p[k]>=0&&p[k]<1e6);
+const sum=t=>{let h=7;for(const c of t)h=(h*31+c.charCodeAt(0))>>>0;return AB[h%32]+AB[(h>>>5)%32]+AB[(h>>>10)%32]};
+const pack=p=>{const t=btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify([p.id,p.name,p.color,...KEYS.map(k=>p[k])])))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');return'SB1.'+sum(t)+'.'+t};
+const unpack=v=>{try{const[a,c,t]=String(v).replace(/\s/g,'').split('.');if(a!=='SB1'||sum(t)!==c)return null;const q=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
+  const p={id:q[0],name:cleanName(q[1]),color:q[2]};KEYS.forEach((k,i)=>p[k]=q[3+i]);return okMe(p)?p:null}catch{return null}};
+function localBoot(){let saved=null;try{saved=JSON.parse(localStorage.getItem('sb_me'))}catch{}
+  const put=p=>{me=p;try{localStorage.setItem('sb_me',JSON.stringify(p))}catch{}$('name').value=p.name==='ผู้เล่น'?'':p.name;if(R&&!R.peer)R.name=p.name;drawAcc();drawPanel()};
+  api={local:1,save:async(name,color)=>put({...me,name,color}),result:async k=>put({...me,[k]:me[k]+1}),use:put};
+  $('cloud').hidden=true;$('acc').hidden=false;put(okMe(saved)?{...saved,name:cleanName(saved.name)}:{id:rid(5),name:cleanName($('name').value),color:0,win:0,loss:0,botWin:0,botLoss:0});
+  $('cpy').onclick=async()=>{const c=pack(me);try{await navigator.clipboard.writeText(c);$('perr').textContent='ก๊อปแล้ว เก็บไว้ในโน้ตของคุณได้เลย'}catch{$('code2').value=c;$('code2').select();$('perr').textContent='ก๊อปรหัสจากช่องด้านบนได้เลย'}};
+  const u=$('use');let t=0;const calm=()=>u.textContent='ใช้รหัส';$('code2').oninput=calm;
+  u.onclick=()=>{clearTimeout(t);const p=unpack($('code2').value);if(!p){calm();$('perr').textContent='รหัสไม่ถูกต้อง ลองก๊อปใหม่ให้ครบทั้งบรรทัด';return}
+    if(u.textContent==='ใช้รหัส'&&p.id!==me.id){u.textContent='แทน ID นี้?';$('perr').textContent='ID #'+me.id+' ในเครื่องนี้จะถูกแทนด้วย #'+p.id;t=setTimeout(calm,5000);return}
+    calm();put(p);$('code2').value='';$('perr').textContent='ได้ ID #'+p.id+' กลับมาแล้ว'}}
+async function boot(){if(!FB)return localBoot();$('local').hidden=true;if(!location.protocol.startsWith('http'))return;try{const m=await import('./account.js');
   api=m.start(FB,()=>({name:cleanName($('name').value),color:0}),(p,err)=>{me=p;if(p){$('name').value=p.name;if(R&&!R.peer)R.name=p.name}perr(err);drawAcc();drawPanel()},window.TEST_EMU);$('acc').hidden=false;drawAcc();if(window.T)T.api=api}catch{}}
 function drawAcc(){const a=$('acc');a.textContent=me?'#'+me.id:'เข้าสู่ระบบ';a.setAttribute('aria-label',me?'บัญชีผู้เล่น '+me.id:'เข้าสู่ระบบ');$('pout').hidden=!!me;$('pin').hidden=!me;$('pt').textContent=me?'ID ของคุณ #'+me.id:'บัญชีผู้เล่น';if(!me)return;
   $('stats').innerHTML=`<div>กับเพื่อน<b>ชนะ ${+me.win} แพ้ ${+me.loss}</b></div><div>กับบอท<b>ชนะ ${+me.botWin} แพ้ ${+me.botLoss}</b></div>`;
