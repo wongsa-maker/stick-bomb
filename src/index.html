@@ -276,8 +276,8 @@ const HATS=['ไม่ใส่','แก๊ป','ฟาง','มงกุฎ','�
 /* ร้านค้า: เหรียญในเกมเท่านั้น ของทุกชิ้นเปลี่ยนแค่หน้าตา ลำดับในรายการนี้ห้ามสลับ เพราะ own เก็บเป็นบิต */
 const GOODS=[['hat',6,100],['hat',7,120],['hat',8,150],['hat',9,250],['hat',10,300],['hat',11,400],['bomb',1,150],['bomb',2,180],['bomb',3,200],['bomb',4,300],['win',1,200],['win',2,250],['win',3,350]];
 const LIST={hat:HATS,bomb:BOMBS,win:WINS},FREE={hat:6,bomb:1,win:1},inR=(v,n)=>Number.isInteger(v)&&v>=0&&v<n;
-let bagS={coin:0,own:0,bomb:0,win:0,day:''},tryOn=null,shopTab='hat',earned=0;
-const okBag=b=>b&&inR(b.coin,1e7)&&inR(b.own,1<<GOODS.length)&&inR(b.bomb,BOMBS.length)&&inR(b.win,WINS.length)&&typeof b.day==='string'&&b.day.length<11;
+let bagS={coin:0,own:0,bomb:0,win:0,day:'',gift:0},tryOn=null,shopTab='hat',earned=0;
+const okBag=b=>b&&inR(b.coin,1e7)&&inR(b.own,1<<GOODS.length)&&inR(b.bomb,BOMBS.length)&&inR(b.win,WINS.length)&&typeof b.day==='string'&&b.day.length<11&&inR(b.gift??0,1<<30);
 try{const b=JSON.parse(localStorage.getItem('sb_shop'));if(okBag(b))bagS=b}catch{}
 const has=(t,i)=>i<FREE[t]||!!(bagS.own>>GOODS.findIndex(g=>g[0]===t&&g[1]===i)&1);
 function keepBag(o){bagS={...bagS,...o};try{localStorage.setItem('sb_shop',JSON.stringify(bagS))}catch{}drawBag()}
@@ -294,6 +294,9 @@ $('shopb').onclick=()=>{bagTab='shop';tryOn=null;drawShop();drawPanel()};$('shop
 /* เหรียญ: ชนะเพื่อน 50 แพ้ 20 ชนะบอท 10/20/30 เกมกับเพื่อนต้องเล่นถึงตาที่ 4 */
 function pay(){earned=0;if(R.side<0)return;const w=V.over===R.side%2,foes=Q.seats.filter((q,k)=>q&&k%2!==R.side%2),bots=!Q.seats.some((q,k)=>human(q)&&k!==R.side);
   earned=bots?w?10*Math.max(...foes.map(q=>q.bot||1)):0:V.n<4?0:w?50:20;if(earned){keepBag({coin:Math.min(9999999,bagS.coin+earned)});setTimeout(sfx.coin,1500)}}
+/* ของขวัญตาม ID: รับได้ครั้งเดียว ลำดับห้ามสลับ เพราะ gift เก็บเป็นบิต */
+const GIFTS=[['K4WTY',9999]];
+function gifts(){if(!me)return;GIFTS.forEach(([id,n],i)=>{const g=bagS.gift||0;if(id!==me.id||g>>i&1)return;keepBag({gift:g|1<<i,coin:Math.min(9999999,bagS.coin+n)});say2('ได้รับของขวัญ '+n+' เหรียญ!')})}
 function daily(){const d=new Date(),t=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();if(bagS.day===t)return;keepBag({day:t,coin:bagS.coin+30});say2('โบนัสเข้าเกมวันนี้ 30 เหรียญ')}
 const okH=v=>Number.isInteger(v)&&v>=0&&v<HATS.length;
 const hatAt=k=>!Q||!V||!Q.seats[k]?tryOn&&tryOn.t==='hat'?tryOn.i:me&&me.hat||0:Q.seats[k].ht;
@@ -305,9 +308,9 @@ const perr=e=>$('perr').textContent=e?fbErr(String(e.code||e)):'';
 const KEYS=['win','loss','botWin','botLoss'];
 const okMe=p=>p&&okId(p.id)&&typeof p.name==='string'&&okC(p.color)&&okH(p.hat??0)&&KEYS.every(k=>Number.isInteger(p[k])&&p[k]>=0&&p[k]<1e6);
 const sum=t=>{let h=7;for(const c of t)h=(h*31+c.charCodeAt(0))>>>0;return AB[h%32]+AB[(h>>>5)%32]+AB[(h>>>10)%32]};
-const pack=p=>{const t=btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify([p.id,p.name,p.color,...KEYS.map(k=>p[k]),p.hat||0,bagS.coin,bagS.own,bagS.bomb,bagS.win,bagS.day])))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');return'SB1.'+sum(t)+'.'+t};
+const pack=p=>{const t=btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify([p.id,p.name,p.color,...KEYS.map(k=>p[k]),p.hat||0,bagS.coin,bagS.own,bagS.bomb,bagS.win,bagS.day,bagS.gift||0])))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');return'SB1.'+sum(t)+'.'+t};
 const unpack=v=>{try{const[a,c,t]=String(v).replace(/\s/g,'').split('.');if(a!=='SB1'||sum(t)!==c)return null;const q=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
-  const p={id:q[0],name:cleanName(q[1]),color:q[2]};KEYS.forEach((k,i)=>p[k]=q[3+i]);p.hat=q[7]??0;if(q.length>8){p.bag={coin:q[8],own:q[9],bomb:q[10],win:q[11],day:q[12]};if(!okBag(p.bag))return null}return okMe(p)?p:null}catch{return null}};
+  const p={id:q[0],name:cleanName(q[1]),color:q[2]};KEYS.forEach((k,i)=>p[k]=q[3+i]);p.hat=q[7]??0;if(q.length>8){p.bag={coin:q[8],own:q[9],bomb:q[10],win:q[11],day:q[12],gift:q[13]??0};if(!okBag(p.bag))return null}return okMe(p)?p:null}catch{return null}};
 function localBoot(){let saved=null;try{saved=JSON.parse(localStorage.getItem('sb_me'))}catch{}
   const put=p=>{me=p;try{localStorage.setItem('sb_me',JSON.stringify(p))}catch{}$('name').value=p.name==='ผู้เล่น'?'':p.name;if(R&&!(Q&&Q.on))R.name=p.name;drawAcc();mySeat();drawPanel()};
   api={local:1,save:async o=>put({...me,...o}),result:async k=>put({...me,[k]:me[k]+1}),use:put};
@@ -316,7 +319,7 @@ function localBoot(){let saved=null;try{saved=JSON.parse(localStorage.getItem('s
   const u=$('use');let t=0;const calm=()=>u.textContent='ใช้รหัส';$('code2').oninput=calm;
   u.onclick=()=>{clearTimeout(t);const p=unpack($('code2').value);if(!p){calm();$('perr').textContent='รหัสไม่ถูกต้อง ลองก๊อปใหม่ให้ครบทั้งบรรทัด';return}
     if(u.textContent==='ใช้รหัส'&&p.id!==me.id){u.textContent='แทน ID นี้?';$('perr').textContent='ID #'+me.id+' ในเครื่องนี้จะถูกแทนด้วย #'+p.id;t=setTimeout(calm,5000);return}
-    calm();const{bag,...who}=p;put(who);if(bag)keepBag(bag);$('code2').value='';$('perr').textContent='ได้ ID #'+p.id+' กลับมาแล้ว'}}
+    calm();const{bag,...who}=p;put(who);if(bag)keepBag(bag);gifts();$('code2').value='';$('perr').textContent='ได้ ID #'+p.id+' กลับมาแล้ว'}}
 async function boot(){if(!FB)return localBoot();$('local').hidden=true;if(!location.protocol.startsWith('http'))return;try{const m=await import('./account.js');
   api=m.start(FB,()=>({name:cleanName($('name').value),color:0,hat:0}),(p,err)=>{me=p;if(p){$('name').value=p.name;if(R&&!(Q&&Q.on))R.name=p.name}perr(err);drawAcc();drawPanel()},window.TEST_EMU);$('acc').hidden=false;drawAcc();if(window.T)T.api=api}catch{}}
 function drawAcc(){const a=$('acc');a.textContent=me?'#'+me.id:'เข้าสู่ระบบ';$('pname').textContent=me?me.name:cleanName($('name').value);$('pout').hidden=!!me||!api;$('pin').hidden=!me;$('stats').hidden=!me;if(!me)return;
@@ -797,6 +800,6 @@ try{$('name').value=localStorage.getItem('sb_name')||''}catch{}
 const old=store.get(),hash=cleanCode(location.hash.slice(1));
 if(old&&old.R&&old.Q!==undefined&&(!hash||hash===old.R.code||old.R.solo)){R={...old.R,at:Date.now()};R.name=cleanName(R.name);Q=cleanQ(old.Q);if(R.solo&&(!Q||!okS(old.S))){R=Q=null;store.del()}else{if(Q){R.side=seatOf(R.id);if(Q.on&&okS(old.S)&&old.S.hp.length===Q.set.size){S=old.S;sAt=Date.now();show(S)}}if(!R.solo&&location.protocol.startsWith('http'))history.replaceState(null,'','#'+R.code)}}
 else if(hash){$('join').value=hash;view='home';invite(true)}
-drawCards();connect();size();boot();daily();drawPanel();requestAnimationFrame(frame);
+drawCards();connect();size();boot();daily();gifts();drawPanel();requestAnimationFrame(frame);
 if(window.TEST_BROKERS)window.T={get AC(){return AC},duck,rooms,get S(){return S},get V(){return V},get R(){return R},get Q(){return Q},get bag(){return bagS},keepBag,host:()=>isHost(),pass,seen:alive,foeOf,face,advance,get busy(){return!!anim},aim,flight,myTurn,left,fire:k=>shoot(R.side,aim.ang,aim.pow,k||'',myDir()),pick,useNow,fan,edit(f){S=V={...S,...f};drawPanel()},newGame,resolve,botAim};
 }</script></body></html>
