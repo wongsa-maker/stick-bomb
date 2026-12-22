@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>สติ๊กแมนปาระเบิด</title>
+<style>
+/*FONTS*/
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#2b7f93;color:#1c1a22;font:500 17px/1.45 Kanit,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+button{font:700 18px Kanit,sans-serif;color:#1c1a22;background:#fff;border:3px solid #1c1a22;border-radius:14px;min-height:48px;padding:4px 16px;box-shadow:0 4px 0 #1c1a22;cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #1c1a22}
+button:disabled{opacity:.45}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.go{background:#ff5a36;color:#fff}
+#ui{position:fixed;left:0;right:0;bottom:0;padding:8px max(10px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center}
+.grp{display:flex;align-items:center;gap:6px;background:#fff;border:3px solid #1c1a22;border-radius:14px;height:52px;padding:0 4px}
+.grp button{border:0;box-shadow:none;min-height:44px;width:44px;padding:0;font-size:24px;background:#ffe1a8}
+.grp output{width:62px;text-align:center;font-weight:700;line-height:1.05}
+.grp small{display:block;font-weight:500;font-size:13px}
+#fire{height:52px;min-width:112px;font-size:22px}
+#emo{position:fixed;right:max(8px,env(safe-area-inset-right));top:calc(112px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px}
+#emo button{width:48px;padding:0;font-size:14px}
+#panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+#card{background:#fff;border:4px solid #1c1a22;border-radius:22px;box-shadow:0 8px 0 #1c1a22;padding:20px;width:100%;max-width:380px;display:grid;gap:12px;text-align:center}
+h1{font-size:34px;line-height:1.1;margin:0}p{margin:0}
+input{font:700 20px Kanit,sans-serif;width:100%;min-height:50px;border:3px solid #1c1a22;border-radius:14px;padding:4px 14px;text-align:center;user-select:text;-webkit-user-select:text;color:#1c1a22;background:#fff}
+#code{font-size:46px;font-weight:700;letter-spacing:6px;line-height:1.1;user-select:text;-webkit-user-select:text}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+label{text-align:left;font-size:15px}
+#net{font-size:14px;color:#5a5563}
+@media(max-height:480px){#emo{flex-direction:row;top:calc(84px + env(safe-area-inset-top))}h1{font-size:26px}#card{gap:8px;padding:12px 16px}}
+</style></head><body>
+<canvas id="c" aria-label="สนามปาระเบิด"></canvas>
+<div id="emo" hidden></div>
+<div id="ui" hidden>
+  <div class="grp"><button data-a="-1" aria-label="ลดมุม">−</button><output id="oa"></output><button data-a="1" aria-label="เพิ่มมุม">+</button></div>
+  <div class="grp"><button data-p="-1" aria-label="ลดแรง">−</button><output id="op"></output><button data-p="1" aria-label="เพิ่มแรง">+</button></div>
+  <button id="fire" class="go">ปา!</button>
+</div>
+<div id="panel"><div id="card">
+  <div id="home" style="display:grid;gap:12px">
+    <h1>สติ๊กแมน<br>ปาระเบิด</h1>
+    <label>ชื่อของคุณ<input id="name" maxlength="12" autocomplete="off" placeholder="ผู้เล่น"></label>
+    <button id="create" class="go">สร้างห้อง</button>
+    <div class="row"><input id="join" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="รหัสห้อง" aria-label="รหัสห้อง"><button id="bjoin">เข้าห้อง</button></div>
+  </div>
+  <div id="wait" hidden style="display:grid;gap:12px">
+    <p id="wt"></p><div id="code"></div>
+    <button id="share" class="go">ส่งลิงก์ให้เพื่อน</button>
+    <button id="leave">ออกจากห้อง</button>
+  </div>
+  <div id="over" hidden style="display:grid;gap:12px">
+    <h1 id="ot"></h1><p id="os"></p>
+    <button id="again" class="go">เล่นอีกรอบ</button><button id="leave2">ออกจากห้อง</button>
+  </div>
+  <p id="net" role="status"></p>
+</div></div>
+<script>/*MQTT*/</script>
+<script>
+"use strict";{
+const $=i=>document.getElementById(i);
+const W=900,STEP=5,N=W/STEP+1,G=520,VK=7.8,DT=1/120,BLAST=88;
+/* ---------- กติกาและฟิสิกส์ (พิกัด y ชี้ขึ้น) ---------- */
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>a+Math.random()*(b-a);
+const hAt=(h,x)=>{const f=clamp(x/STEP,0,N-1),i=Math.floor(f);return h[i]+(h[Math.min(N-1,i+1)]-h[i])*(f-i)};
+const newWind=()=>Math.round(rnd(-100,100));
+function newGame(n,round){
+  const p=[rnd(0,6),rnd(0,6),rnd(0,6)],peak=rnd(60,170),h=[];
+  for(let i=0;i<N;i++){const x=i/(N-1);
+    h.push(Math.round(170+34*Math.sin(x*9+p[0])+16*Math.sin(x*19+p[1])+peak*Math.exp(-(((x-.5)/.15)**2))))}
+  return{n,round,turn:round%2,wind:newWind(),hp:[100,100],x:[Math.round(rnd(90,190)),Math.round(rnd(710,810))],h,over:-1}}
+function flight(S,side,ang,pow){ // คืนเส้นทางและจุดระเบิด
+  const d=side?-1:1,a=ang*Math.PI/180,v=pow*VK;
+  let x=S.x[side]+d*16,y=hAt(S.h,S.x[side])+92,vx=d*Math.cos(a)*v,vy=Math.sin(a)*v;const pts=[[x,y]];
+  for(let i=1;i<2400;i++){
+    vx+=S.wind*DT;vy-=G*DT;x+=vx*DT;y+=vy*DT;
+    if(i%2===0)pts.push([x,y]);
+    if(x<-260||x>W+260)return{pts,hit:null};
+    if(i>18)for(let k=0;k<2;k++){const by=hAt(S.h,S.x[k])+46;if(Math.hypot(x-S.x[k],(y-by)*.62)<25){pts.push([x,y]);return{pts,hit:[x,y]}}}
+    if(x>=0&&x<=W?y<=hAt(S.h,x):y<=0){pts.push([x,y]);return{pts,hit:x>=0&&x<=W?[x,y]:null}}
+  }
+  return{pts,hit:null}}
+function resolve(S,hit){ // ผลหลังระเบิด = สถานะใหม่ทั้งก้อน
+  const T={...S,n:S.n+1,turn:1-S.turn,wind:newWind(),hp:[...S.hp],x:[...S.x],h:[...S.h]};
+  if(hit){const[hx,hy]=hit;
+    for(let k=0;k<2;k++){const by=hAt(S.h,S.x[k])+40,d=Math.hypot(S.x[k]-hx,by-hy);
+      if(d<BLAST+30){T.hp[k]=Math.max(0,S.hp[k]-Math.round(46*(1-d/(BLAST+60))));
+        T.x[k]=Math.round(clamp(S.x[k]+(S.x[k]>=hx?1:-1)*26*(1-d/(BLAST+30)),40,W-40))}}
+    for(let i=0;i<N;i++){const dx=i*STEP-hx;if(Math.abs(dx)<62){const b=hy-Math.sqrt(62*62-dx*dx);if(T.h[i]>b)T.h[i]=Math.round(Math.max(24,b))}}}
+  if(T.hp[0]<=0||T.hp[1]<=0)T.over=T.hp[0]<=0&&T.hp[1]<=0?2:T.hp[0]<=0?1:0;
+  return T}
+/* ---------- ตรวจข้อมูลที่มาจากอีกเครื่อง ---------- */
+const num=(v,a,b)=>typeof v==='number'&&isFinite(v)&&v>=a&&v<=b;
+const okS=s=>s&&num(s.n,1,1e6)&&num(s.round,0,1e5)&&(s.turn===0||s.turn===1)&&num(s.wind,-200,200)&&num(s.over,-1,2)
+  &&Array.isArray(s.hp)&&s.hp.length===2&&s.hp.every(v=>num(v,0,100))&&Array.isArray(s.x)&&s.x.length===2&&s.x.every(v=>num(v,0,W))
+  &&Array.isArray(s.h)&&s.h.length===N&&s.h.every(v=>num(v,0,600));
+const okShot=q=>q&&num(q.side,0,1)&&num(q.ang,0,90)&&num(q.pow,0,100);
+const cleanName=s=>String(s??'').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g,'').trim().slice(0,12)||'ผู้เล่น';
+const cleanCode=s=>String(s).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+/* ---------- เครือข่าย: ต่อตัวกลางสาธารณะ 3 เจ้าพร้อมกัน ใครล่มก็ยังเล่นได้ ---------- */
+const BROKERS=window.TEST_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const AB='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const rid=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>AB[b%32]).join('');
+const store={get(){try{return JSON.parse(sessionStorage.getItem('sb'))}catch{return null}},set(v){try{sessionStorage.setItem('sb',JSON.stringify(v))}catch{}},del(){try{sessionStorage.removeItem('sb')}catch{}}};
+let R=null,clients=[],seen=new Set(),S=null,last=null; // R={code,side,id,peer,name,peerName}; last={shot,S}
+let peerSeen=0,full=false,joinedAt=0;
+const topic=()=>'stick-bomb/v1/'+R.code;
+const online=()=>clients.some(c=>c.connected);
+function connect(){
+  joinedAt=Date.now();
+  clients=BROKERS.map(u=>{const c=mqtt.connect(u,{clientId:'sb_'+rid(12),reconnectPeriod:2500,connectTimeout:9000,keepalive:20,clean:true});
+    c.on('connect',()=>c.subscribe(topic(),{qos:0},()=>beat()));c.on('error',()=>{});c.on('message',(t,b)=>recv(b));return c})}
+function send(type,o={}){if(!R)return;const m=JSON.stringify({m:rid(10),f:R.id,to:R.peer||null,type,name:R.name,...o});
+  for(const c of clients)if(c.connected)c.publish(topic(),m,{qos:0})}
+const beat=()=>send(R&&R.side===1&&!R.peer?'join':'hb',{n:S?S.n:0});
+const sync=()=>send('st',{S,shot:last&&last.n===S.n?last:null});
+const save=()=>R&&store.set({R,S});
+function recv(b){
+  if(!R||b.length>12000)return;let m;try{m=JSON.parse(b.toString())}catch{return}
+  if(!m||typeof m.m!=='string'||typeof m.f!=='string'||m.f.length>20||m.f===R.id||seen.has(m.m))return;
+  seen.add(m.m);if(seen.size>600)seen=new Set([...seen].slice(-300));
+  if(R.side===0){
+    if(!R.peer&&m.type==='join'){R.peer=m.f;S=newGame(1,0);last=null;show(S);save()}
+    if(m.f!==R.peer){if(m.type==='join')send('full',{to:m.f});return}
+    if(m.type==='join')sync();
+  }else{
+    if(m.to!==R.id)return;
+    if(m.type==='full'){if(!R.peer){full=true;drawPanel()}return}
+    if(!R.peer){if(m.type!=='st')return;R.peer=m.f}
+    if(m.f!==R.peer)return;
+  }
+  peerSeen=Date.now();R.peerName=cleanName(m.name);
+  if(m.type==='st'&&okS(m.S)&&(!S||m.S.n>S.n)){
+    const live=S&&m.S.n===S.n+1&&okShot(m.shot)&&V&&V.n===S.n;
+    S=m.S;last=null;
+    if(live)play(m.shot,m.shot.hit,S);else show(S);
+    save();
+  }else if(m.type==='hb'&&S&&num(m.n,0,1e6)&&m.n<S.n)sync();
+  else if(m.type==='again'&&R.side===0&&S&&S.over>=0)rematch();
+  else if(m.type==='emo'&&num(m.e,0,EMO.length-1))bubble[1-R.side]={t:EMO[Math.floor(m.e)],at:now};
+  drawPanel()}
+function rematch(){S=newGame(S.n+1,S.round+1);last=null;show(S);save();sync();drawPanel()}
+setInterval(()=>{if(R){beat();drawPanel()}},2500);
+addEventListener('visibilitychange',()=>{if(!document.hidden&&R)beat()});
+function enter(code,side,old){
+  R=old||{code,side,id:rid(12),peer:null,name:cleanName($('name').value),peerName:''};full=false;peerSeen=0;
+  try{localStorage.setItem('sb_name',R.name)}catch{}
+  if(location.protocol.startsWith('http'))history.replaceState(null,'','#'+R.code);
+  save();connect();drawPanel()}
+function leave(){for(const c of clients)c.end(true);clients=[];R=S=V=last=anim=null;store.del();
+  if(location.protocol.startsWith('http'))history.replaceState(null,'',location.pathname);drawPanel()}
+/* ---------- ภาพที่แสดง: V คือสถานะบนจอ ตามหลัง S จนลูกระเบิดตก ---------- */
+let V=null,anim=null,now=0,boom=null,bits=[],pops=[],shake=0,bubble=[null,null],aim={ang:50,pow:60},drag=null,trail=[];
+const EMO=['555','แม่น!','โอ๊ย','พลาด'];
+function show(s){V=s;anim=null;drawPanel()}
+function play(shot,hit,next){anim={pts:flight(V,shot.side,shot.ang,shot.pow).pts,hit:Array.isArray(hit)&&num(hit[0],-300,W+300)&&num(hit[1],-300,3000)?hit:null,next,side:shot.side,at:now,shot};trail=[]}
+const myTurn=()=>R&&S&&V&&!anim&&V.n===S.n&&S.over<0&&S.turn===R.side;
+function fire(){if(!myTurn()||!online())return;
+  const f=flight(S,R.side,aim.ang,aim.pow),T=resolve(S,f.hit),shot={side:R.side,ang:aim.ang,pow:aim.pow,hit:f.hit,n:T.n};
+  play(shot,f.hit,T);S=T;last=shot;save();sync();drawPanel()}
+function land(){const a=anim,o=V;anim=null;V=a.next;
+  if(a.hit){boom={x:a.hit[0],y:a.hit[1],at:now};shake=1;
+    for(let i=0;i<26;i++)bits.push({x:a.hit[0],y:a.hit[1],vx:rnd(-260,260),vy:rnd(80,460),r:rnd(4,11),c:['#7a4a2b','#ffb52e','#ff5a36','#3f8f3a'][i%4],at:now})}
+  for(let k=0;k<2;k++)if(o.hp[k]>V.hp[k])pops.push({x:V.x[k],y:hAt(V.h,V.x[k])+130,t:'-'+(o.hp[k]-V.hp[k]),at:now});
+  if(!a.hit)pops.push({x:W/2,y:430,t:'หลุดสนาม!',at:now});
+  if(S&&S.n>V.n)show(S);setTimeout(drawPanel,V.over>=0?1300:0)}
+/* ---------- แผงเมนู ---------- */
+function drawPanel(){
+  const playing=!!(R&&S&&V),away=playing&&Date.now()-peerSeen>9000,ended=playing&&!anim&&V.over>=0&&(!boom||now-boom.at>1.1);
+  $('ui').hidden=!playing||ended;$('emo').hidden=!playing||ended;$('panel').hidden=playing&&!ended;
+  $('home').hidden=!!R;$('wait').hidden=!R||playing;$('over').hidden=!ended;
+  $('fire').disabled=!myTurn()||!online();
+  if(R&&!playing){$('code').textContent=R.code;$('share').hidden=R.side===1;
+    $('wt').textContent=full?'ห้องนี้มีผู้เล่นครบ 2 คนแล้ว':R.side?(Date.now()-joinedAt>12000?'ยังไม่เจอเจ้าของห้อง ลองเช็กรหัส และให้เพื่อนเปิดหน้าเกมค้างไว้':'กำลังเข้าห้อง'):'บอกรหัสนี้ให้เพื่อน แล้วเปิดหน้านี้รอไว้'}
+  if(ended){const w=V.over;$('ot').textContent=w===2?'เสมอกัน!':w===R.side?'คุณชนะ!':'คุณแพ้!';
+    $('os').textContent=away?'เพื่อนหลุดไป รอเพื่อนกลับมาก่อนนะ':'พลังที่เหลือ '+V.hp[R.side]+' ต่อ '+V.hp[1-R.side];$('again').disabled=away}
+  $('net').textContent=!R?'เล่น 2 คน คนละเครื่องผ่านเน็ต':online()?'เชื่อมต่อแล้ว':'กำลังเชื่อมต่อ…';
+  $('oa').innerHTML='<small>มุม</small>'+aim.ang+'°';$('op').innerHTML='<small>แรง</small>'+aim.pow}
+$('create').onclick=()=>enter(rid(5),0);
+$('bjoin').onclick=()=>{const c=cleanCode($('join').value);if(c.length>3)enter(c,1);else $('join').focus()};
+$('leave').onclick=$('leave2').onclick=leave;
+$('again').onclick=()=>R.side?send('again'):rematch();
+$('share').onclick=async()=>{const url=location.protocol.startsWith('http')?location.origin+location.pathname+'#'+R.code:'';const text='มาปาระเบิดกัน! รหัสห้อง '+R.code;
+  try{if(navigator.share)await navigator.share(url?{text,url}:{text});else{await navigator.clipboard.writeText(text+' '+url);$('share').textContent='คัดลอกแล้ว'}}catch{}};
+$('fire').onclick=fire;
+EMO.forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{bubble[R.side]={t,at:now};send('emo',{e:i})};$('emo').append(b)});
+const adj=(k,d)=>{aim[k]=clamp(aim[k]+d,k==='ang'?5:10,k==='ang'?85:100);drawPanel()};
+document.querySelectorAll('.grp button').forEach(b=>{const k=b.dataset.a?'ang':'pow',d=+(b.dataset.a||b.dataset.p);let t;
+  const stop=()=>clearInterval(t);b.onclick=e=>{if(!e.detail)adj(k,d)};
+  b.onpointerdown=()=>{adj(k,d);let n=0;stop();t=setInterval(()=>{if(++n>4)adj(k,d)},70)};b.onpointerup=b.onpointerleave=b.onpointercancel=stop});
+/* ลากนิ้วเหมือนหนังสติ๊ก: ลากถอยหลังยิ่งไกลยิ่งแรง */
+const cv=$('c'),x=cv.getContext('2d');
+cv.onpointerdown=e=>{if(myTurn()){drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)}};
+cv.onpointermove=e=>{if(!drag||!myTurn())return;const dx=(drag[0]-e.clientX)*(R.side?-1:1),dy=e.clientY-drag[1],l=Math.hypot(dx,dy);if(l<14)return;
+  aim.ang=Math.round(clamp(Math.atan2(dy,Math.max(dx,0))*180/Math.PI,5,85));aim.pow=Math.round(clamp(l/1.7,10,100));drawPanel()};
+cv.onpointerup=cv.onpointercancel=()=>drag=null;
+/* ---------- วาด ---------- */
+const INK='#1c1a22',COL=['#ff5a36','#2f6bff'];let cw,ch,sc,ox,oy,safeTop=0;
+const PX=v=>ox+v*sc,PY=v=>oy-v*sc;
+function size(){safeTop=parseFloat(getComputedStyle($('emo')).top)-(innerHeight<=480?84:112)||0;const d=Math.min(devicePixelRatio||1,2);cw=innerWidth;ch=innerHeight;cv.width=cw*d;cv.height=ch*d;x.setTransform(d,0,0,d,0,0);
+  const bar=cw<430?138:80;sc=Math.min(cw/W,(ch-bar)/560);ox=(cw-W*sc)/2;oy=ch-bar-Math.max(0,(ch-bar-620*sc)*.04)}
+addEventListener('resize',size);
+function txt(t,X,Y,s,c,al='center',lw=5){x.font=`700 ${s}px Kanit,sans-serif`;x.textAlign=al;x.lineJoin='round';if(lw){x.strokeStyle=INK;x.lineWidth=lw;x.strokeText(t,X,Y)}x.fillStyle=c;x.fillText(t,X,Y)}
+function sky(){const g=x.createLinearGradient(0,0,0,ch);g.addColorStop(0,'#2b7f93');g.addColorStop(.55,'#f7c66b');g.addColorStop(1,'#ff9d5c');x.fillStyle=g;x.fillRect(0,0,cw,ch);
+  x.fillStyle='#fff3c4';x.beginPath();x.arc(cw*.7,oy-430*sc,54*sc,0,7);x.fill();
+  [['#d9825a',250,60,1.6],['#a85a55',170,44,2.7]].forEach(([c,b,a,f],i)=>{x.fillStyle=c;x.beginPath();x.moveTo(0,ch);for(let X=0;X<=cw+8;X+=8){const u=(X-ox)/sc/150*f;x.lineTo(X,PY(b+a*Math.sin(u+i*2)+a*.4*Math.sin(u*2.3)))}x.lineTo(cw,ch);x.fill()});
+  const w=V?V.wind:20;x.fillStyle='rgba(255,255,255,.85)';for(let i=0;i<3;i++){const X=(((i*380+now*w*.35)%1200)+1200)%1200-150,Y=PY(500+i*62);x.beginPath();for(const[a,b,r]of[[0,0,26],[28,8,32],[60,0,24]])x.arc(PX(X+a),Y-b*sc,r*sc,0,7);x.fill()}}
+function ground(h){const path=o=>{x.beginPath();x.moveTo(-5,PY(h[0]-o));for(let i=0;i<N;i++)x.lineTo(PX(i*STEP),PY(h[i]-o));x.lineTo(cw+5,PY(h[N-1]-o));x.lineTo(cw+5,ch+9);x.lineTo(-5,ch+9);x.closePath()};
+  path(0);x.fillStyle='#4fa63f';x.fill();x.strokeStyle=INK;x.lineWidth=4;x.lineJoin='round';x.stroke();path(18);x.fillStyle='#8a5330';x.fill();path(64);x.fillStyle='#6b3d26';x.fill()}
+function man(k,h,X,hp,holding){const d=k?-1:1,y0=hAt(h,X),dead=hp<=0,b=Math.sin(now*3+k*2)*2;
+  x.save();x.translate(PX(X),PY(y0));x.scale(sc*d,sc);if(dead){x.rotate(-1.45);x.translate(-6,-4)}
+  x.lineCap='round';x.lineJoin='round';const limb=(p,w=9)=>{x.strokeStyle=INK;x.lineWidth=w;x.beginPath();p.forEach((q,i)=>i?x.lineTo(...q):x.moveTo(...q));x.stroke()};
+  limb([[-13,0],[-6,-20],[0,-38]]);limb([[13,0],[7,-20],[0,-38]]);limb([[0,-38],[0,-66+b]],11);
+  const mine=holding,a=mine?aim.ang*Math.PI/180:.5;
+  limb([[0,-60+b],[13,-50+b],[24,-60+b]],8);
+  const hx=-Math.cos(a)*27,hy=-60+b+Math.sin(a)*10-14;limb([[0,-60+b],[-16,-58+b],[hx,hy]],8);
+  if(mine)bomb(hx,hy-10,11);
+  x.fillStyle='#fff';x.strokeStyle=INK;x.lineWidth=6;x.beginPath();x.arc(0,-88+b,24,0,7);x.fill();x.stroke();
+  x.fillStyle=COL[k];x.lineWidth=4;x.beginPath();x.arc(0,-88+b,24,Math.PI*1.03,Math.PI*1.97);x.closePath();x.fill();x.stroke();
+  x.beginPath();x.moveTo(-23,-94+b);x.lineTo(-44,-100+b+Math.sin(now*7)*4);x.lineTo(-40,-86+b+Math.sin(now*7+1)*4);x.closePath();x.fill();x.stroke();
+  x.fillStyle=INK;if(dead){x.lineWidth=3.5;for(const e of[4,15]){x.beginPath();x.moveTo(e-4,-88);x.lineTo(e+4,-80);x.moveTo(e+4,-88);x.lineTo(e-4,-80);x.stroke()}}
+  else{const bl=(now+k)%3.4<.12?.15:1;for(const e of[5,15]){x.beginPath();x.ellipse(e,-84+b,3.2,5*bl,0,0,7);x.fill()}x.lineWidth=3;x.beginPath();if(hp<35)x.arc(10,-69+b,4,Math.PI,0);else x.arc(10,-76+b,4.5,.2,Math.PI-.2);x.stroke()}
+  x.restore();
+  const B=bubble[k];if(B&&now-B.at<2.4){const X1=PX(X)+(k?-1:1)*26,Y1=PY(y0+150);x.font='700 18px Kanit,sans-serif';const w=x.measureText(B.t).width+22,l=clamp(X1-w/2,6,cw-w-6);x.fillStyle='#fff';x.strokeStyle=INK;x.lineWidth=3;x.beginPath();x.roundRect(l,Y1-30,w,34,12);x.fill();x.stroke();txt(B.t,l+w/2,Y1-7,18,INK,'center',0)}}
+function bomb(X,Y,r){x.fillStyle=INK;x.beginPath();x.arc(X,Y,r,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(X-r*.35,Y-r*.35,r*.24,0,7);x.fill();
+  x.strokeStyle='#8a5330';x.lineWidth=r*.3;x.beginPath();x.moveTo(X,Y-r);x.quadraticCurveTo(X+r*.3,Y-r*1.7,X+r*.9,Y-r*1.6);x.stroke();x.fillStyle=Math.sin(now*40)>0?'#ffb52e':'#ff5a36';x.beginPath();x.arc(X+r*.95,Y-r*1.6,r*.38,0,7);x.fill()}
+function hud(){const top=safeTop,bw=Math.min(cw*.36,260);
+  for(let k=0;k<2;k++){const l=k?cw-12-bw:12,Y=top+34;const n=k===R.side?R.name:R.peerName;
+    txt(n+(k===R.side?' (คุณ)':''),k?cw-12:12,top+26,16,'#fff',k?'right':'left',4);
+    x.fillStyle=INK;x.beginPath();x.roundRect(l-3,Y-1,bw+6,22,9);x.fill();x.fillStyle='#fff';x.beginPath();x.roundRect(l,Y+2,bw,16,6);x.fill();
+    const w=bw*V.hp[k]/100;x.fillStyle=COL[k];if(w>1){x.beginPath();x.roundRect(k?l+bw-w:l,Y+2,w,16,6);x.fill()}txt(V.hp[k],k?l+16:l+bw-16,Y+15.5,14,INK,'center',0)}
+  const wd=V.wind,m=cw/2,Y=top+44;txt('ลม '+Math.abs(Math.round(wd/10)),m,top+26,16,'#fff','center',4);
+  x.strokeStyle=INK;x.lineCap='round';const L=8+Math.abs(wd)*.2,s=Math.sign(wd)||1;for(const[c,lw]of[[INK,9],['#fff',4]]){x.strokeStyle=c;x.lineWidth=lw;x.beginPath();x.moveTo(m-s*L,Y);x.lineTo(m+s*L,Y);x.moveTo(m+s*(L-7),Y-7);x.lineTo(m+s*L,Y);x.lineTo(m+s*(L-7),Y+7);x.stroke()}
+  const away=Date.now()-peerSeen>9000,msg=!online()?'เน็ตหลุด กำลังต่อใหม่':away?'เพื่อนหลุด รอเพื่อนกลับมา':anim||V.over>=0?'':myTurn()?'ตาคุณ! ลากถอยหลังเพื่อเล็ง':'ตาของ '+R.peerName;
+  if(msg)txt(msg,cw/2,top+88,20,myTurn()&&!away?'#ffe14d':'#fff')}
+let prev=0,pd='';
+function frame(t){requestAnimationFrame(frame);now=t/1000;const dt=Math.min(.05,now-prev);prev=now;if(cw!==innerWidth||ch!==innerHeight)size();
+  x.save();shake=Math.max(0,shake-dt*2.5);if(shake)x.translate(Math.sin(now*70)*7*shake,Math.cos(now*83)*7*shake);
+  sky();const s=V||demo;ground(s.h);
+  const my=myTurn();for(let k=0;k<2;k++)man(k,s.h,s.x[k],s.hp[k],!anim&&(V?V.over<0&&V.turn===k&&(k!==R.side||my):k===0));
+  if(my){const p=flight(V,R.side,aim.ang,aim.pow).pts;for(let i=6;i<Math.min(p.length,34);i+=5){x.fillStyle='#fff';x.strokeStyle=INK;x.lineWidth=2;x.beginPath();x.arc(PX(p[i][0]),PY(p[i][1]),5-i*.06,0,7);x.fill();x.stroke()}}
+  if(anim){const i=Math.floor((now-anim.at)*78);if(i>=anim.pts.length)land();else{const[a,b]=anim.pts[i];trail.push([a,b]);if(trail.length>14)trail.shift();
+    trail.forEach((q,j)=>{x.fillStyle=`rgba(255,255,255,${j/22})`;x.beginPath();x.arc(PX(q[0]),PY(q[1]),(3+j*.7)*sc*1.4,0,7);x.fill()});
+    const Y=PY(b);if(Y<96){x.fillStyle='#fff';x.strokeStyle=INK;x.lineWidth=3;const X=clamp(PX(a),20,cw-20);x.beginPath();x.moveTo(X,98);x.lineTo(X-10,114);x.lineTo(X+10,114);x.closePath();x.fill();x.stroke()}else bomb(PX(a),Y,14*Math.max(sc,.55))}}
+  if(boom&&now-boom.at<.5){const u=(now-boom.at)/.5;for(const[c,r]of[['#ff5a36',BLAST],['#ffb52e',BLAST*.72],['#fff',BLAST*.42]]){x.globalAlpha=1-u;x.fillStyle=c;x.beginPath();x.arc(PX(boom.x),PY(boom.y),r*sc*(.5+u*.7),0,7);x.fill()}x.globalAlpha=1}
+  bits=bits.filter(b=>now-b.at<1.3);for(const b of bits){const u=now-b.at;x.fillStyle=b.c;x.beginPath();x.arc(PX(b.x+b.vx*u),PY(b.y+b.vy*u-400*u*u),b.r*sc*1.3,0,7);x.fill()}
+  pops=pops.filter(p=>now-p.at<1.5);for(const p of pops)txt(p.t,PX(p.x),PY(p.y+(now-p.at)*40),28,'#ffe14d');
+  x.restore();if(V&&R)hud();
+  const st=[!!V,!!anim,V&&V.n,online()].join();if(st!==pd){pd=st;drawPanel()}}
+const demo=newGame(1,0);demo.wind=30;
+/* ---------- เริ่ม ---------- */
+try{$('name').value=localStorage.getItem('sb_name')||''}catch{}
+const old=store.get(),hash=cleanCode(location.hash.slice(1));
+if(old&&old.R&&(!hash||hash===old.R.code)){if(okS(old.S)){S=old.S;V=S}enter(null,null,old.R)}
+else if(hash){$('join').value=hash;$('create').hidden=true;$('bjoin').className='go'}
+size();drawPanel();requestAnimationFrame(frame);
+if(window.TEST_BROKERS)window.T={get S(){return S},get V(){return V},get R(){return R},get busy(){return!!anim},aim,flight,myTurn};
+}</script></body></html>
